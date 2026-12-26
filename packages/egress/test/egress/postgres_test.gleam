@@ -36,6 +36,27 @@ pub fn a_team_list_counts_for_its_team_only_test() -> Nil {
   assert egress.find(db, team) == Ok(None)
 }
 
+pub fn append_leaves_an_inherited_list_inherited_test() -> Nil {
+  use db <- with_db
+  let team = fresh_team()
+  assert egress.append(db, team, "mirror.example.com") == Ok(None)
+  assert egress.find(db, team) == Ok(None)
+}
+
+pub fn append_keeps_order_without_duplicates_or_widening_an_agent_test() -> Nil {
+  use db <- with_db
+  let team = fresh_team()
+  let mirror = "mirror.example.com"
+  let agent = Some(["pypi.org"])
+  let assert Ok(Nil) = egress.set(db, team, Some([mirror, "pypi.org"]))
+  let updated = Some([mirror, "pypi.org", "docs.example.com"])
+  assert egress.append(db, team, "docs.example.com") == Ok(updated)
+  assert egress.append(db, team, mirror) == Ok(updated)
+  assert egress.allowed(db, team: Some(team), agents: []) == Ok(updated)
+  assert egress.allowed(db, team: Some(team), agents: [agent]) == Ok(agent)
+  assert egress.set(db, team, None) == Ok(Nil)
+}
+
 pub fn without_its_own_list_a_team_has_the_one_of_the_company_test() -> Nil {
   use db <- with_db
   let before = egress.find(db, egress.company)

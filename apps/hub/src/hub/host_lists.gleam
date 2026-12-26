@@ -13,6 +13,7 @@ import gleam/result
 import hub/context.{type Context}
 import hub/record
 import hub/sandbox_record
+import hub/sandbox_runtime
 import people.{type Person}
 import rights
 import storage
@@ -42,6 +43,8 @@ pub type Shown {
 pub type Failure {
   /// Not for this person, or there is no such team.
   NotAllowed
+  /// The report does not match, or there is no explicit list to extend.
+  Conflict
   Rights(rights.Refusal)
   Database(storage.Failure)
 }
@@ -74,14 +77,19 @@ fn find(ctx: Context, person: Person, scope: Scope) -> Result(Shown, Failure) {
   |> result.map(Shown(_, editing))
 }
 
+pub type Change {
+  Replace(Option(List(String)))
+  Allow(event: Int, host: String)
+}
+
 /// `None` takes the list away. A refusal is recorded.
 pub fn change(
   ctx: Context,
   person: Person,
   scope: Scope,
-  hosts: Option(List(String)),
+  change: Change,
 ) -> Result(Nil, Failure) {
-  let outcome = store(ctx, person, scope, hosts)
+  let outcome = store(ctx, person, scope, change)
   record_refusal(ctx, person, changed, scope, outcome)
   outcome
 }
@@ -107,6 +115,7 @@ fn record_refusal(
       record.keep(ctx, record.action(who, None, action, target, audit.Denied))
     }
     Ok(_)
+    | Error(Conflict)
     | Error(Rights(rights.TeamExists))
     | Error(Rights(rights.RoleChanged))
     | Error(Rights(rights.LastAdministrator))
@@ -138,7 +147,7 @@ fn store(
   ctx: Context,
   person: Person,
   scope: Scope,
-  hosts: Option(List(String)),
+  change: Change,
 ) -> Result(Nil, Failure) {
   use tx <- storage.transaction(ctx.db, on_failure: Database)
   let store = rights.in_transaction(tx)
@@ -154,11 +163,34 @@ fn store(
     True -> Ok(Nil)
     False -> Error(NotAllowed)
   })
-  use _ <- result.try(
-    egress.set(tx, key(scope), hosts) |> result.map_error(Database),
-  )
-  audit.record_action(tx, entry(person, key(scope), hosts))
-  |> result.map_error(Database)
+  let target = key(scope)
+  use action <- result.try(case change {
+    Replace(hosts) -> {
+      use Nil <- result.map(
+        egress.set(tx, target, hosts) |> result.map_error(Database),
+      )
+      entry(person, target, hosts)
+    }
+    Allow(event, host) -> {
+      use matches <- result.try(
+        sandbox_runtime.matches(tx, event, host) |> result.map_error(Database),
+      )
+      use Nil <- result.try(case matches {
+        False -> Error(Conflict)
+        True -> Ok(Nil)
+      })
+      use hosts <- result.try(
+        egress.append(tx, target, host) |> result.map_error(Database),
+      )
+      use names <- result.map(option.to_result(hosts, Conflict))
+      let saved = entry(person, target, Some(names))
+      audit.Action(
+        ..saved,
+        facts: dict.insert(saved.facts, "event", audit.Number(event)),
+      )
+    }
+  })
+  audit.record_action(tx, action) |> result.map_error(Database)
 }
 
 fn entry(
