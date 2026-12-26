@@ -1,6 +1,6 @@
 # Use Kumonren
 
-Open the address that your company gave you and sign in. On your own computer it is <http://127.0.0.1:4000/app/> with the token from the install.
+Open your company's address and sign in. On your own computer it is <http://127.0.0.1:4000/app/> with the token from the install.
 
 ## Chat
 
@@ -41,7 +41,7 @@ Skills give agents instructions for specific jobs, sometimes with tables or temp
 - Find available skills or write yours in **Skills** (`/app/skills`). **Import skills** creates drafts from a repository commit or archive.
 - New versions start as drafts. **Send to review**. The publisher (you for personal skills) selects **Publish**, then **Put in use**.
 - To change somebody else's skill, open it and **Propose a change**. The answer is under **Proposed changes**.
-- After work with several steps your agent may suggest a skill. Nothing is saved until you press **Keep for me**; with the agent of a team you can also send it to the team for review. The suggestion shows in the web only.
+- After work with several steps your agent may suggest a skill, in the web only. It is saved when you press **Keep for me**; a team's agent can also send it to the team for review.
 - You can share a skill that you publish with a team.
 
 ## Agents
@@ -91,6 +91,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Elsewhere
 
-- **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. WhatsApp lets the bot write only within 24 hours of your last message: what comes later waits until you write.
+- **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. On WhatsApp the bot writes only within 24 hours of your last message; the rest waits.
 - **Work while you are away** (`/app/background`) lets agents finish what you asked for after your browser is closed.
-- **Keys for programs** (`/app/keys`) let your scripts ask your agent. The same page takes an address that hears when work in any of your conversations ends or waits for you.
+- **Keys for programs** (`/app/keys`) let your scripts ask your agent, also as an OpenAI API at `<hub>/v1`. The same page takes an address that hears when work in any of your conversations ends or waits for you.
+- **A code editor** (ACP): after `kumonren login URL`, run `kumonren acp`.

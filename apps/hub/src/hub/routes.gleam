@@ -17,6 +17,9 @@ pub type Route {
   Scim(path: List(String))
   /// Kumonren as an MCP server, for assistants outside it (ADR-0085).
   Mcp
+  /// The API that clients of OpenAI speak (ADR-0117). Mist serves it, before
+  /// the router.
+  OpenAi(path: List(String))
   /// Where another program sends an event to a trigger (ADR-0094).
   Hook(trigger: String)
   /// Where Microsoft sends what people write to the bot of Teams (ADR-0099).
@@ -47,6 +50,7 @@ pub fn find(path: List(String)) -> Option(Route) {
     ["healthz"] -> Some(Health)
     ["scim", "v2", ..path] -> Some(Scim(path:))
     ["mcp"] -> Some(Mcp)
+    ["v1", ..path] -> Some(OpenAi(path:))
     ["hooks", trigger] -> Some(Hook(trigger:))
     ["webhooks", "teams"] -> Some(TeamsActivities)
     ["webhooks", "whatsapp"] -> Some(WhatsAppWebhook)

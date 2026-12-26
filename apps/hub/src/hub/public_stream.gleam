@@ -1,15 +1,17 @@
-//// Dispatches streaming routes of the public API before Wisp handles the request.
+//// Dispatches streaming routes of the public API and the OpenAI API (ADR-0117)
+//// before Wisp handles the request.
 
 import gleam/http/request.{type Request as HttpRequest} as http_request
 import gleam/http/response.{type Response as HttpResponse}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import hub/context.{type Context}
+import hub/openai_api
 import hub/public_api.{AboutCaller, Answer, ForPrograms, Stream, WithoutSession}
 import mist
 
-/// The handler of the server: a streaming route goes to Mist, every other
-/// request to `wisp_handler`.
+/// The handler of the server: a streaming route and the OpenAI API go to Mist,
+/// every other request to `wisp_handler`.
 pub fn mist_handler(
   wisp_handler: fn(HttpRequest(mist.Connection)) ->
     HttpResponse(mist.ResponseData),
@@ -18,7 +20,7 @@ pub fn mist_handler(
   fn(request) {
     case stream(http_request.path_segments(request)) {
       Some(#(run, values)) -> run(request, context, values)
-      None -> wisp_handler(request)
+      None -> openai_api.serve(request, context, wisp_handler)
     }
   }
 }

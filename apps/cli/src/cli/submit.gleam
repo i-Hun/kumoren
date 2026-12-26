@@ -30,13 +30,19 @@ pub fn send(
   text: String,
   root: Option(String),
   request_key: Option(String),
+  model: Option(String),
   then: command.Follow,
   output: Output,
 ) -> Result(exit.Code, hub.Failure) {
   use message, hook <- prepare(root, text)
   use <- notify(hook, "before-send", "Nothing sent.")
   let key = option.lazy_unwrap(request_key, new_key)
-  let body = json.to_string(json.object([#("text", json.string(message))]))
+  let chosen = case model {
+    Some(model) -> [#("model", json.string(model))]
+    None -> []
+  }
+  let body =
+    json.to_string(json.object([#("text", json.string(message)), ..chosen]))
   let headers = [#("idempotency-key", key)]
   let sent = fn() { hub.call(hub, api.Send(place), body, headers) }
   // A repeat with the same key stores nothing twice.

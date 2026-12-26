@@ -1,5 +1,6 @@
 //// What each command does.
 
+import cli/acp
 import cli/api
 import cli/command.{type Command, type Output, type Place}
 import cli/config
@@ -44,10 +45,11 @@ pub fn run(command: Command) -> exit.Code {
       }
     command.Snapshot(root) -> local(workspace.snapshot(root))
     command.Rollback(root, id) -> local(workspace.rollback(root, id))
-    command.Send(place, text, project, request_key, then, output) -> {
+    command.Send(place, text, project, request_key, model, then, output) -> {
       use hub <- connected
-      submit.send(hub, place, text, project, request_key, then, output)
+      submit.send(hub, place, text, project, request_key, model, then, output)
     }
+    command.Acp(team, model) -> acp.run(team, model)
     command.Watch(place, output) -> {
       use hub <- connected
       follow.turn(hub, place, follow.Latest, output)

@@ -8,6 +8,7 @@ pub fn a_message_is_read_with_its_options_test() -> Nil {
       "Which are late?",
       None,
       None,
+      None,
       command.Follow,
       command.Text,
     ))
@@ -20,6 +21,7 @@ pub fn a_message_is_read_with_its_options_test() -> Nil {
       "--help",
       None,
       Some("k"),
+      None,
       command.NoWait,
       command.Json,
     ))
@@ -36,6 +38,13 @@ pub fn a_card_is_answered_by_its_id_and_digest_test() -> Nil {
     ))
   assert command.parse(["approve", "orders"])
     == Error(command.WrongArguments("approve"))
+}
+
+pub fn an_editor_is_served_for_a_team_and_a_model_test() -> Nil {
+  assert command.parse(["acp"]) == Ok(command.Acp(None, None))
+  assert command.parse(["acp", "--team", "ops", "--model", "m"])
+    == Ok(command.Acp(Some("ops"), Some("m")))
+  assert command.parse(["acp", "now"]) == Error(command.WrongArguments("acp"))
 }
 
 pub fn what_says_nothing_is_refused_test() -> Nil {

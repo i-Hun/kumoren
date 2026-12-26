@@ -81,7 +81,10 @@ fn moves(entry: sessions.Entry) -> Bool {
 }
 
 /// Whether a waiting turn waits for a person, and not for a time.
-fn asks_a_person(context: Context, turn_id: String) -> Result(Bool, Response) {
+pub fn asks_a_person(
+  context: Context,
+  turn_id: String,
+) -> Result(Bool, Response) {
   use card <- result.try(
     approval_api.card(context, turn_id)
     |> result.map_error(fn(refusal: approvals.Refusal) {

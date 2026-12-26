@@ -45,9 +45,12 @@ pub type Command {
     text: String,
     project: Option(String),
     request_key: Option(String),
+    model: Option(String),
     follow: Follow,
     output: Output,
   )
+  /// Serve an editor over the Agent Client Protocol.
+  Acp(team: Option(String), model: Option(String))
   Watch(place: Place, output: Output)
   Show(place: Place, output: Output)
   /// One page of the person's conversations. `None`: the first one.
@@ -79,6 +82,7 @@ type Options {
     project: Option(String),
     request_key: Option(String),
     cursor: Option(String),
+    model: Option(String),
     follow: Follow,
     output: Output,
     with: With,
@@ -87,7 +91,7 @@ type Options {
 
 /// Options may stand anywhere; after `--` everything is an argument.
 pub fn parse(arguments: List(String)) -> Result(Command, Misuse) {
-  let start = Options(None, None, None, None, Follow, Text, OwnSignIn)
+  let start = Options(None, None, None, None, None, Follow, Text, OwnSignIn)
   use #(words, options) <- result.try(split(arguments, [], start))
   case words {
     [] | ["help"] -> Ok(Help)
@@ -110,6 +114,8 @@ fn split(
     ["--key", ..rest] -> split(rest, words, Options(..options, with: Key))
     ["--project", value, ..rest] ->
       split(rest, words, Options(..options, project: Some(value)))
+    ["--model", value, ..rest] ->
+      split(rest, words, Options(..options, model: Some(value)))
     ["--team", value, ..rest] ->
       split(rest, words, Options(..options, team: Some(value)))
     ["--idempotency-key", value, ..rest] ->
@@ -118,6 +124,7 @@ fn split(
       split(rest, words, Options(..options, cursor: Some(value)))
     ["--team" as option]
     | ["--project" as option]
+    | ["--model" as option]
     | ["--idempotency-key" as option]
     | ["--cursor" as option] -> Error(MissingValue(option))
     [word, ..rest] ->
@@ -133,8 +140,16 @@ fn command(
   rest: List(String),
   options: Options,
 ) -> Result(Command, Misuse) {
-  let Options(team:, project:, request_key:, cursor:, follow:, output:, with:) =
-    options
+  let Options(
+    team:,
+    project:,
+    request_key:,
+    cursor:,
+    model:,
+    follow:,
+    output:,
+    with:,
+  ) = options
   let place = fn(conversation, next: fn(Place) -> Command) {
     use conversation <- result.try(valid(conversation))
     use team <- result.map(case team {
@@ -152,7 +167,7 @@ fn command(
     "send", [conversation, first, ..more] -> {
       let text = string.join([first, ..more], " ")
       use place <- place(conversation)
-      Send(place, text, project, request_key, follow, output)
+      Send(place, text, project, request_key, model, follow, output)
     }
     "follow", [conversation] -> place(conversation, Watch(_, output))
     "show", [conversation] -> place(conversation, Show(_, output))
@@ -167,6 +182,11 @@ fn command(
       Answer(place, question, answer, output)
     }
     "spend", [] -> Ok(Spend(output))
+    "acp", [] ->
+      case team {
+        Some(team) -> valid(team) |> result.map(fn(t) { Acp(Some(t), model) })
+        None -> Ok(Acp(None, model))
+      }
     "help", _
     | "login", _
     | "logout", _
@@ -181,6 +201,7 @@ fn command(
     | "deny", _
     | "answer", _
     | "spend", _
+    | "acp", _
     -> Error(WrongArguments(name))
     _, _ -> Error(UnknownCommand(name))
   }

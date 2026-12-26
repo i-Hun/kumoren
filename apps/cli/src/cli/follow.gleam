@@ -1,6 +1,7 @@
 //// Watching a turn until it ends or waits for the person. The stream of events
 //// gives the reply as it comes. The state is read from the conversation, so
-//// nothing depends on when a part of the stream arrives.
+//// nothing depends on when a part of the stream arrives. The terminal and the
+//// editor each show it on a screen of their own.
 
 import cli/api
 import cli/command.{type Output, type Place}
@@ -31,12 +32,30 @@ type Signal {
   Ended
 }
 
-type Watch {
+/// Where what is seen goes.
+pub type Screen {
+  Screen(
+    /// The next text of the reply, as the model wrote it.
+    say: fn(String) -> Nil,
+    /// One event, as the API wrote it.
+    event: fn(String) -> Nil,
+    /// Called between two looks at a turn that runs.
+    meanwhile: fn(Turn) -> Nil,
+  )
+}
+
+/// A turn that has ended or waits for the person, the conversation as read with
+/// it, and the watch that may go on from there.
+pub type Reached {
+  Reached(turn: Turn, body: String, watch: Watch)
+}
+
+pub opaque type Watch {
   Watch(
     hub: Hub,
     place: Place,
     target: Target,
-    output: Output,
+    screen: Screen,
     turn: Option(String),
     stream: Option(Subject(Signal)),
     /// The number of the last event that was seen.
@@ -55,26 +74,106 @@ const look_every_ms = 2000
 /// Times that the client asks again when the hub is busy or away.
 const patience = 30
 
+pub fn watch(hub: Hub, place: Place, target: Target, screen: Screen) -> Watch {
+  Watch(hub, place, target, screen, None, None, 0, None, "")
+}
+
+/// The same watch for another screen. Its stream is read anew, from the event
+/// after the last one that was seen.
+pub fn shown_on(watch: Watch, screen: Screen) -> Watch {
+  Watch(..watch, screen:, stream: None)
+}
+
+/// What of a finished answer the screen has not had.
+pub fn unsaid(watch: Watch, answer: String) -> String {
+  rest(watch.shown, answer)
+}
+
+/// Whether the screen has had text of the reply.
+pub fn has_said(watch: Watch) -> Bool {
+  watch.shown != ""
+}
+
+/// The turn for the terminal.
 pub fn turn(
   hub: Hub,
   place: Place,
   target: Target,
   output: Output,
 ) -> Result(exit.Code, hub.Failure) {
-  Watch(hub, place, target, output, None, None, 0, None, "")
-  |> look
+  let screen = terminal(output)
+  use reached <- result.map(until_rest(watch(hub, place, target, screen)))
+  case reached {
+    None -> {
+      io.println_error("There is no message to follow.")
+      exit.Refused
+    }
+    Some(reached) -> ended(reached, place, output)
+  }
 }
 
-fn look(watch: Watch) -> Result(exit.Code, hub.Failure) {
+fn terminal(output: Output) -> Screen {
+  let quiet =
+    Screen(say: fn(_) { Nil }, event: fn(_) { Nil }, meanwhile: fn(_) { Nil })
+  case output {
+    command.Json -> Screen(..quiet, event: io.println)
+    command.Text ->
+      Screen(..quiet, say: fn(text) { io.print(view.clean(text)) })
+  }
+}
+
+fn ended(reached: Reached, place: Place, output: Output) -> exit.Code {
+  let Reached(turn:, body:, watch:) = reached
+  let finish = fn(more) {
+    case output {
+      command.Json -> io.println(body)
+      command.Text ->
+        case watch.shown <> more {
+          "" -> Nil
+          _ -> io.println(view.clean(more))
+        }
+    }
+  }
+  case turn.state {
+    conversation.Done(answer) -> {
+      finish(rest(watch.shown, answer))
+      exit.Success
+    }
+    conversation.Failed(code) -> {
+      finish("")
+      io.println_error("The turn failed: " <> view.clean(code))
+      exit.TurnFailed
+    }
+    conversation.Stopped -> {
+      finish("")
+      io.println_error("The turn was stopped.")
+      exit.TurnStopped
+    }
+    conversation.Waiting(Some(card), _) -> {
+      finish("")
+      io.println_error(view.card(card, place))
+      exit.Waiting
+    }
+    conversation.Waiting(None, Some(question)) -> {
+      finish("")
+      io.println_error(view.question(question, place))
+      exit.Waiting
+    }
+    conversation.Running
+    | conversation.Stopping
+    | conversation.Waiting(None, None) -> exit.Waiting
+  }
+}
+
+/// Watches until the turn ends or waits for the person. `None`: there is no
+/// message to follow.
+pub fn until_rest(watch: Watch) -> Result(Option(Reached), hub.Failure) {
   use #(body, messages) <- result.try(read(watch.hub, watch.place, patience))
   case found(messages, watch.target) {
-    None if messages == [] -> {
-      io.println_error("There is no message to follow.")
-      Ok(exit.Refused)
-    }
+    None if messages == [] -> Ok(None)
     None -> {
       process.sleep(500)
-      look(watch)
+      until_rest(watch)
     }
     Some(turn) -> act(of(watch, turn), body, turn)
   }
@@ -111,39 +210,22 @@ fn act(
   watch: Watch,
   body: String,
   turn: Turn,
-) -> Result(exit.Code, hub.Failure) {
+) -> Result(Option(Reached), hub.Failure) {
+  let reached = fn(wait_ms) {
+    Ok(Some(Reached(turn, body, drain(watch, wait_ms))))
+  }
   case turn.state {
-    conversation.Done(answer) -> {
-      let watch = drain(watch, 3000)
-      finish(watch, body, rest(watch.shown, view.clean(answer)))
-      Ok(exit.Success)
-    }
-    conversation.Failed(code) -> {
-      let watch = drain(watch, 500)
-      finish(watch, body, "")
-      io.println_error("The turn failed: " <> view.clean(code))
-      Ok(exit.TurnFailed)
-    }
-    conversation.Stopped -> {
-      let watch = drain(watch, 500)
-      finish(watch, body, "")
-      io.println_error("The turn was stopped.")
-      Ok(exit.TurnStopped)
-    }
-    conversation.Waiting(Some(card), _) -> {
-      finish(drain(watch, 500), body, "")
-      io.println_error(view.card(card, watch.place))
-      Ok(exit.Waiting)
-    }
-    conversation.Waiting(None, Some(question)) -> {
-      finish(drain(watch, 500), body, "")
-      io.println_error(view.question(question, watch.place))
-      Ok(exit.Waiting)
-    }
+    conversation.Done(_) -> reached(3000)
+    conversation.Failed(_)
+    | conversation.Stopped
+    | conversation.Waiting(Some(_), _)
+    | conversation.Waiting(None, Some(_)) -> reached(500)
     conversation.Running
     | conversation.Stopping
-    | conversation.Waiting(None, None) ->
-      watch |> open |> listen(look_every_ms) |> look
+    | conversation.Waiting(None, None) -> {
+      watch.screen.meanwhile(turn)
+      watch |> open |> listen(look_every_ms) |> until_rest
+    }
   }
 }
 
@@ -155,17 +237,6 @@ fn rest(shown: String, answer: String) -> String {
       case string.starts_with(answer, shown) {
         True -> string.drop_start(answer, string.length(shown))
         False -> "\n" <> answer
-      }
-  }
-}
-
-fn finish(watch: Watch, body: String, more: String) -> Nil {
-  case watch.output {
-    command.Json -> io.println(body)
-    command.Text ->
-      case watch.shown <> more {
-        "" -> Nil
-        _ -> io.println(more)
       }
   }
 }
@@ -282,29 +353,22 @@ fn changes_turn(kind: String) -> Bool {
 
 fn show(watch: Watch, event: Event) -> Watch {
   let watch = Watch(..watch, after: event.sequence)
-  case watch.output {
-    command.Json -> {
-      io.println(event.data)
-      watch
-    }
-    command.Text ->
-      case event.text {
-        None -> watch
-        Some(text) -> {
-          let text = view.clean(text)
-          let before = case watch.request == event.request {
-            True -> watch.shown
-            False -> {
-              case watch.shown {
-                "" -> Nil
-                _ -> io.print("\n")
-              }
-              ""
-            }
+  watch.screen.event(event.data)
+  case event.text {
+    None -> watch
+    Some(text) -> {
+      let before = case watch.request == event.request {
+        True -> watch.shown
+        False -> {
+          case watch.shown {
+            "" -> Nil
+            _ -> watch.screen.say("\n")
           }
-          io.print(text)
-          Watch(..watch, request: event.request, shown: before <> text)
+          ""
         }
       }
+      watch.screen.say(text)
+      Watch(..watch, request: event.request, shown: before <> text)
+    }
   }
 }

@@ -21,6 +21,7 @@ import ffi/oidc
 import ffi/queue
 import ffi/rsa
 import ffi/signal
+import ffi/stdio
 import gleam/erlang/atom
 import gleam/erlang/charlist
 import gleam/erlang/process
@@ -401,6 +402,11 @@ fn http_failure(failure: http_messages.Failure) -> HttpFailure {
     http_messages.NotConnected -> HttpUnreachable
     http_messages.Broken -> HttpBroken
   }
+}
+
+/// Standard input and output as a protocol of JSON lines needs them.
+pub fn ready_stdio_for_protocol() -> Nil {
+  stdio.ready_for_protocol()
 }
 
 /// The worker that Oban calls for every job of ours.

@@ -23,8 +23,8 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Slack | yes | yes | yes |  |
 | Microsoft Teams | no | yes | yes |  |
 | Discord | yes | no | yes |  |
-| Command-line client | yes | yes | yes; [local snapshots/rollback, @file, @url requests, AGENTS.md, trusted send hooks](guide/local-project.md) | #491 |
-| HTTP API with event stream and idempotent retries | yes | partial | yes |  |
+| Command-line client, editors (ACP) | yes | yes | yes; [local snapshots/rollback, @file, @url requests, AGENTS.md, trusted send hooks](guide/local-project.md) | #491 |
+| HTTP API (also OpenAI-shaped), event stream, idempotent retries | yes | partial | yes |  |
 | Personal and service API keys, request limits | yes | partial | yes |  |
 | Kumonren offered as an MCP server | yes | no | yes |  |
 | Outbound signed webhooks | yes | no | yes |  |

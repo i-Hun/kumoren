@@ -50,4 +50,5 @@ personal up --detach --no-deps --force-recreate --wait hub engine
 personal exec -T engine sh -ec 'test -n "$KUMONREN_HUB_URL" && test -z "${LAUNCHER_TOKEN+x}"'
 echo "ok: the engine has no launcher token"
 ( . ../agent-smoke.sh )
+./programs-smoke.sh
 ( . ../trigger-smoke.sh )
