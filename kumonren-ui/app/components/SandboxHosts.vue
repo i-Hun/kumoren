@@ -18,6 +18,9 @@ const labels: Record<Company['runtime']['events'][number]['code'], string> = {
 /** Without `team`: the list of the company. */
 const props = defineProps<{ team?: string; teams?: string[] }>()
 const api = useHub()
+const session = useSessionStore()
+let generation = 0
+const retry = shallowRef<{ keepDraft: boolean }>()
 const list = shallowRef<List | Company | null>(null)
 const runtime = computed(() => {
   const data = list.value
@@ -49,14 +52,17 @@ async function select(value: string) {
   problem.value = ''
   if (value === 'company') {
     target.value = list.value
+    busy.value = false
     return
   }
+  const started = generation
   target.value = null
   busy.value = true
   const team = value.slice('team/'.length)
   const read = await outcome(
     api.GET('/api/v1/teams/{team}/sandbox-hosts', { params: { path: { team } } }),
   )
+  if (started !== generation) return
   if (read.ok) target.value = read.data
   else problem.value = problemText(read)
   busy.value = false
@@ -74,6 +80,7 @@ async function allow(event: number, host: string) {
     return
   busy.value = true
   problem.value = ''
+  const started = generation
   const body = { event, host }
   const team = value.slice('team/'.length)
   const done = await outcome(
@@ -81,15 +88,11 @@ async function allow(event: number, host: string) {
       ? api.POST('/api/v1/sandbox-hosts', { body })
       : api.POST('/api/v1/teams/{team}/sandbox-hosts', { params: { path: { team } }, body }),
   )
-  if (done.ok) {
-    await load(value !== 'company' && dirty.value)
-    if (list.value) await select(value)
-  } else {
-    target.value = null
-    scope.value = undefined
-    problem.value =
-      done.status === 409 ? 'Review the list and the denial again.' : problemText(done)
-  }
+  if (started !== generation) return
+  if (done.ok) return load(value !== 'company' && dirty.value)
+  target.value = null
+  scope.value = undefined
+  problem.value = done.status === 409 ? 'Review the list and the denial again.' : problemText(done)
   busy.value = false
 }
 
@@ -100,23 +103,34 @@ const now = computed(() => {
 })
 
 async function load(keepDraft = false) {
+  const started = generation
+  busy.value = true
+  retry.value = undefined
+  problem.value = ''
   const read = props.team
     ? await outcome(
         api.GET('/api/v1/teams/{team}/sandbox-hosts', { params: { path: { team: props.team } } }),
       )
     : await outcome(api.GET('/api/v1/sandbox-hosts'))
+  if (started !== generation) return
   if (read.ok) {
     list.value = read.data
-    if (!keepDraft) text.value = savedText.value
+    if (!keepDraft || !read.data.may_change) text.value = savedText.value
+    if (scope.value && read.data.may_change) return select(scope.value)
   } else {
+    review()
     list.value = null
+    if (mayRepeat(read.status)) retry.value = { keepDraft }
+    else text.value = ''
     problem.value = problemText(read)
   }
+  busy.value = false
 }
 
 /** `null` takes the list away. */
 async function save(hosts: string[] | null) {
-  if (busy.value) return
+  if (busy.value || !list.value?.may_change) return
+  const started = generation
   busy.value = true
   problem.value = ''
   const at = { params: { path: { team: props.team ?? '' } } }
@@ -129,10 +143,12 @@ async function save(hosts: string[] | null) {
         ? api.PUT('/api/v1/teams/{team}/sandbox-hosts', { ...at, body: { hosts } })
         : api.PUT('/api/v1/sandbox-hosts', { body: { hosts } }),
   )
+  if (started !== generation) return
   if (done.ok) {
     review()
-    await load()
-  } else problem.value = problemText(done)
+    return load()
+  }
+  problem.value = problemText(done)
   busy.value = false
 }
 
@@ -142,11 +158,16 @@ const typed = () =>
     .map((host) => host.trim())
     .filter(Boolean)
 
-useWhenSignedIn(async () => {
+onMounted(() => load())
+// The page can stay mounted through sign-out. Ignore replies from the old session.
+watch([() => session.person?.id, () => session.formKey], ([id]) => {
+  generation++
   review()
-  busy.value = true
-  await load()
+  list.value = null
+  text.value = ''
+  retry.value = undefined
   busy.value = false
+  if (id !== undefined) void load()
 })
 </script>
 
@@ -155,6 +176,7 @@ useWhenSignedIn(async () => {
     :title="team ? 'Hosts of its sandboxes' : 'Hosts of sandboxes of teams without their own list'"
   >
     <ErrorNote v-if="problem" :text="problem" />
+    <UButton v-if="retry" variant="outline" @click="load(retry.keepDraft)"> Retry refresh </UButton>
     <template v-if="list">
       <p class="wrap-anywhere">{{ now }}</p>
       <p class="text-sm text-muted">A sandbox reaches no host that the operator does not allow.</p>

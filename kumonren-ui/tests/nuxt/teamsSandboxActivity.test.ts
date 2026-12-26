@@ -1,7 +1,8 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import TeamsPage from '~/pages/teams/index.vue'
+import { useSessionStore } from '~/stores/session'
 import { ended, hubStandIn, json, refused } from '../hubStandIn'
 
 const company = '/api/v1/sandbox-hosts'
@@ -17,6 +18,7 @@ async function open(routes: Parameters<typeof hubStandIn>[0]) {
   })
   vi.stubGlobal('fetch', standIn.fetch)
   const page = await mountSuspended(TeamsPage)
+  onTestFinished(() => page.unmount())
   await vi.waitFor(() => expect(page.text()).toContain('Network denied'))
   return { page, standIn }
 }
@@ -91,6 +93,100 @@ describe('sandbox activity on the Teams page', () => {
     expect(input.value).toBe(path === ops ? draft : denial.host)
     if (path === company) expect(page.text()).toContain('Now: mirror.example')
     else expect(standIn.to('GET', ops)).toHaveLength(2)
+  })
+
+  it('retries only reads after a team append and keeps the draft through repeated failures', async () => {
+    const retry = Promise.withResolvers<Response>()
+    const unavailable = refused('try_again', 503)
+    const { page, standIn } = await open({
+      [`GET ${company}`]: [log(['old.org']), unavailable, unavailable, () => retry.promise],
+      [`GET ${ops}`]: [json({ hosts: [], may_change: true })],
+      [`POST ${ops}`]: [ended],
+    })
+    const draft = 'draft.example, another.org'
+    await field(page).setValue(draft)
+    await click(page, 'Choose a list')
+    await choose(page, 'team/ops')
+    await click(page, 'Add host')
+
+    const noWrites = () => {
+      expect(page.text()).not.toContain('Save the hosts')
+      expect(page.text()).not.toContain('Reset the list')
+      expect(page.text()).not.toContain('Add host')
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(page.text()).toContain('The hub cannot do this right now.')
+      expect(page.text()).toContain('Retry refresh')
+      noWrites()
+      await click(page, 'Retry refresh')
+    }
+    noWrites()
+    retry.resolve(log(['fresh.org'])())
+    await flushPromises()
+    expect(page.text()).toContain('Now: fresh.org')
+    expect(page.text()).not.toContain('Retry refresh')
+    expect(page.text()).not.toContain('The hub cannot do this right now.')
+    expect((field(page).element as HTMLInputElement).value).toBe(draft)
+    expect(standIn.to('GET', company)).toHaveLength(4)
+    expect(standIn.to('GET', ops)).toHaveLength(1)
+    expect(standIn.asked.filter((request) => request.method !== 'GET')).toEqual([
+      expect.objectContaining({ method: 'POST', path: ops }),
+    ])
+  })
+
+  it('uses the fresh company list after retrying a company append refresh', async () => {
+    const { page, standIn } = await open({
+      [`GET ${company}`]: [
+        log(['old.org']),
+        refused('try_again', 503),
+        log(['old.org', denial.host]),
+      ],
+      [`POST ${company}`]: [ended],
+    })
+    await click(page, 'Choose a list')
+    await choose(page, 'company')
+    await click(page, 'Add host')
+    expect(page.text()).toContain('Retry refresh')
+    await click(page, 'Retry refresh')
+    expect((field(page).element as HTMLInputElement).value).toBe('old.org, mirror.example')
+    expect(standIn.to('POST', company)).toHaveLength(1)
+  })
+
+  it('discards a pending refresh and draft when the person changes', async () => {
+    const session = useSessionStore()
+    session.person = { id: 'ada', name: 'Ada' }
+    onTestFinished(() => {
+      session.person = null
+    })
+    const retry = Promise.withResolvers<Response>()
+    const { page } = await open({
+      [`GET ${company}`]: [
+        log(['old.org']),
+        refused('try_again', 503),
+        () => retry.promise,
+        log(['new.org']),
+      ],
+      [`GET ${ops}`]: [json({ hosts: [], may_change: true })],
+      [`POST ${ops}`]: [ended],
+    })
+    await field(page).setValue('private.org')
+    await click(page, 'Choose a list')
+    await choose(page, 'team/ops')
+    await click(page, 'Add host')
+    expect(page.text()).toContain('Retry refresh')
+    await click(page, 'Retry refresh')
+    session.person = { id: 'bob', name: 'Bob' }
+    await flushPromises()
+    retry.resolve(log(['late.org'])())
+    await flushPromises()
+    expect(page.text()).toContain('Now: new.org')
+    expect((field(page).element as HTMLInputElement).value).toBe('new.org')
+    expect(page.text()).not.toContain('Add host')
+    session.person = null
+    await flushPromises()
+    expect(page.text()).not.toContain('Now: new.org')
+    expect(page.text()).not.toContain('Sandbox activity')
+    expect(page.text()).not.toContain('Retry refresh')
   })
 
   it('requires a clean company draft before adding a denied host to the company', async () => {
