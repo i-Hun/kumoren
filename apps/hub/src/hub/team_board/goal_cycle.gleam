@@ -11,6 +11,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import hub/access
+import hub/message_intake
 import hub/team_board/cycles
 import hub/team_board/goal_verdict.{type Run, Run} as verdict
 import hub/team_board/settle
@@ -332,7 +333,7 @@ fn send(
       )
       let request = run.name <> "-" <> int.to_string(number)
       use receipt <- result.try(
-        context.accept_message(
+        context.accept_with_choice(
           run.session_id,
           case replaces {
             None -> request
@@ -340,6 +341,7 @@ fn send(
           },
           text,
           sessions.per_turn_sandbox,
+          message_intake.Automation(message_intake.Operator),
         )
         |> result.map_error(shared.Turn),
       )

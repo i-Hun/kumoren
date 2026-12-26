@@ -52,20 +52,20 @@ pub fn a_cancelled_task_leaves_no_live_turn_test() -> Nil {
 pub fn a_cancel_during_the_start_stops_the_turn_test() -> Nil {
   use world <- board.with_world
   let id = board.added(world, "Race", "agent")
-  let accept = world.context.accept_message
-  let cancelled_first = fn(session, key, message, sandbox) {
+  let accept = world.context.accept_with_choice
+  let cancelled_first = fn(session, key, message, sandbox, choice) {
     let assert Ok(_) =
       tasks.cancel(
         world.context.tasks,
         board_id: "team/" <> world.team,
         task_id: id,
       )
-    accept(session, key, message, sandbox)
+    accept(session, key, message, sandbox, choice)
   }
   let racing =
     World(
       ..world,
-      context: Context(..world.context, accept_message: cancelled_first),
+      context: Context(..world.context, accept_with_choice: cancelled_first),
     )
   let assert #(200, started) = board.act(racing, id, "start", board.at(0))
   assert board.text(started, ["task", "status"]) == "cancelled"
@@ -185,13 +185,16 @@ pub fn a_message_that_overtakes_the_start_gives_no_result_test() -> Nil {
   use world <- board.with_world
   let id = board.added(world, "Overtaken", "agent")
   let name = shared.conversation_name(1, id)
-  let accept = world.context.accept_message
-  let overtaken = fn(session, key, message, sandbox) {
+  let accept = world.context.accept_with_choice
+  let overtaken = fn(session, key, message, sandbox, choice) {
     board.say(world, name, support.fresh("forged"))
-    accept(session, key, message, sandbox)
+    accept(session, key, message, sandbox, choice)
   }
   let racing =
-    World(..world, context: Context(..world.context, accept_message: overtaken))
+    World(
+      ..world,
+      context: Context(..world.context, accept_with_choice: overtaken),
+    )
   assert board.act(racing, id, "start", board.at(0)) == used
   assert board.status(world, id) == "ready"
   // Neither the message of the starter nor the one of the board works on.

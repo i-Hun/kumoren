@@ -21,7 +21,7 @@ fn send(
       storage.Defect(detail) -> sessions.StoreDefect(detail)
     }
   })
-  let #(messages, turns) = sessions.in_transaction(tx)
+  let #(messages, turns) = sessions.in_transaction(tx, False)
   use receipt <- result.try(sessions.accept_message(
     messages,
     id,

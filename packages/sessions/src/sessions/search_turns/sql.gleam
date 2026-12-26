@@ -55,9 +55,11 @@ cross join lateral (
   select part.question, part.body, strpos(lower(part.body), lower($2::text)) as pos
   from (values
     (true, m.body),
-    (false, case when pg_input_is_valid(a.body, 'jsonb')
-                 then coalesce(a.body::jsonb ->> 'text', a.body)
-                 else a.body end)
+    (false, case
+      when not pg_input_is_valid(a.body, 'jsonb') then a.body
+      when jsonb_typeof(a.body::jsonb -> 'text') is distinct from 'string' then a.body
+      when a.body::jsonb - 'text' = '{}'::jsonb then a.body::jsonb ->> 'text'
+      else a.body end)
   ) part(question, body)
   where strpos(lower(part.body), lower($2::text)) > 0
   order by part.question desc
@@ -65,8 +67,7 @@ cross join lateral (
 ) hit
 where t.session_id = any($1::text[]) and t.finished_at is not null
   and s.last_sequence > s.removed_through
-  and not starts_with(m.request_key, 'trigger-')
-  and not starts_with(m.request_key, 'task-')
+  and not m.automated
 order by m.created_at desc, t.session_id desc, m.sequence desc
 limit 20;
 "

@@ -24,6 +24,7 @@ import hub/access_record
 import hub/context.{type Context}
 import hub/guard
 import hub/memory_consent
+import hub/message_intake
 import hub/record
 import people
 import rights
@@ -165,11 +166,12 @@ fn send(context: Context, waiting: Waiting) -> Result(String, Stays) {
       triggers.bind(context.db, waiting, session_id:, message:)
       |> result.replace_error(Later)
   })
-  context.accept_message(
+  context.accept_with_choice(
     session_id,
     "trigger-" <> waiting.trigger_id <> "-" <> int.to_string(waiting.slot),
     message,
     sandbox_name,
+    message_intake.Automation(message_intake.Operator),
   )
   |> result.replace(name)
   |> result.map_error(fn(refusal) {

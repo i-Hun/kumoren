@@ -202,7 +202,7 @@ pub fn postgres_turns_telling(
   tell(tx, session_id, turn_id, ending)
 }
 
-/// Both stores in the caller's transaction: message and turn, or neither.
+/// Both stores in one transaction. The writer, not the key, identifies automation.
 pub const in_transaction = adapters.inbox
 
 /// Operations of sandboxes, and the sandboxes of one turn left to remove.

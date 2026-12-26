@@ -23,6 +23,9 @@ const linkStyle = 'text-lead underline underline-offset-3 hover:decoration-2'
 const turnAddress =
   /(?<=^|[\s("'`])(\/app\/(?:c|t\/[\w-]+)\/[\w-]+#turn-[\w-]+)(?=$|[\s)"'`]|[.,;:!?](?:\s|$))/
 
+// In a Markdown destination even trailing punctuation belongs to the address.
+const isTurnAddress = (href: string) => turnAddress.exec(href)?.[0] === href
+
 function proseText(value: string, linked: boolean): VNodeChild {
   const text = characters(value)
   if (linked || !text.includes('/app/')) return text
@@ -62,6 +65,9 @@ function inline(token: Tokens.Generic, linked: boolean): VNodeChild {
     case 'br':
       return h('br')
     case 'link': {
+      if (!linked && isTurnAddress(token.href)) {
+        return h(TurnLink, { link: token.href, class: linkStyle }, () => line(token.tokens!, true))
+      }
       const address = linked ? null : linkAddress(token.href)
       return link(address, line(token.tokens!, true))
     }
@@ -118,7 +124,9 @@ function blocks(parts: Token[]): VNodeChild[] {
         return h('p', { class: `${prose} whitespace-pre-wrap` }, token.raw.trimEnd())
       case 'def':
         // The definition of a link is not text, unless no link can come of it.
-        return linkAddress(token.href) ? null : h('p', { class: prose }, token.raw.trimEnd())
+        return isTurnAddress(token.href) || linkAddress(token.href)
+          ? null
+          : h('p', { class: prose }, token.raw.trimEnd())
       // The line of an item of a tight list, and the box of a task.
       case 'text':
       case 'checkbox':

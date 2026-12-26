@@ -87,7 +87,7 @@ pub fn pages_have_no_gap_and_no_repeat_at_one_moment_test() -> Nil {
 fn at_one_moment(db: pog.Connection, ids: List(String)) -> Nil {
   let assert Ok(Nil) =
     storage.transaction(db, on_failure: fn(failure) { failure }, run: fn(tx) {
-      let #(messages, _) = sessions.in_transaction(tx)
+      let #(messages, _) = sessions.in_transaction(tx, False)
       list.each(ids, support.message(messages, _, "Hello"))
       Ok(Nil)
     })

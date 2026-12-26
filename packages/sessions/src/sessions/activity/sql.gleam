@@ -8,6 +8,46 @@ import gleam/dynamic/decode
 import gleam/option.{type Option}
 import pog
 
+/// A row you get from running the `interactive` query
+/// defined in `./src/sessions/activity/sql/interactive.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type InteractiveRow {
+  InteractiveRow(interactive: Bool)
+}
+
+/// Require an opening and check every correction, including unread ones.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn interactive(
+  db: pog.Connection,
+  t_urn_id: String,
+) -> Result(pog.Returned(InteractiveRow), pog.QueryError) {
+  let decoder = {
+    use interactive <- decode.field(0, decode.bool)
+    decode.success(InteractiveRow(interactive:))
+  }
+
+  "-- Require an opening and check every correction, including unread ones.
+select exists (
+  select 1 from sessions.turn t
+  join sessions.message m on m.session_id = t.session_id and m.sequence = t.message_sequence
+  where t.turn_id = $1 and not m.automated
+    and not exists (
+      select 1 from sessions.message c where c.target_turn_id = t.turn_id and c.automated
+    )
+) as interactive;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(t_urn_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// Writes only when the mark differs.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -92,46 +132,6 @@ order by s.session_id, t.message_sequence;
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_1))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// A row you get from running the `request_keys` query
-/// defined in `./src/sessions/activity/sql/request_keys.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type RequestKeysRow {
-  RequestKeysRow(request_key: String)
-}
-
-/// The request that opened this turn and every correction, even unread ones.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn request_keys(
-  db: pog.Connection,
-  t_urn_id: String,
-) -> Result(pog.Returned(RequestKeysRow), pog.QueryError) {
-  let decoder = {
-    use request_key <- decode.field(0, decode.string)
-    decode.success(RequestKeysRow(request_key:))
-  }
-
-  "-- The request that opened this turn and every correction, even unread ones.
-select m.request_key
-from sessions.turn t
-join sessions.message m on m.session_id = t.session_id and m.sequence = t.message_sequence
-where t.turn_id = $1
-union all
-select c.request_key
-from sessions.message c
-where c.target_turn_id = $1;
-"
-  |> pog.query
-  |> pog.parameter(pog.text(t_urn_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

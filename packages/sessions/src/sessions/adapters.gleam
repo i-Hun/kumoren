@@ -49,9 +49,12 @@ pub fn turns_telling(
 }
 
 /// Acceptance and opening share one commit, including a replay after a lost response.
-pub fn inbox(tx: pog.Connection) -> #(ports.MessageStore, ports.TurnStore) {
+pub fn inbox(
+  tx: pog.Connection,
+  automated: Bool,
+) -> #(ports.MessageStore, ports.TurnStore) {
   #(
-    ports.MessageStore(append: message.append(tx, _)),
+    ports.MessageStore(append: message.append(tx, _, automated:)),
     ports.TurnStore(..turns(tx), open: open.within(tx, _)),
   )
 }

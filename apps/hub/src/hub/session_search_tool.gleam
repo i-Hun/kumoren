@@ -3,7 +3,6 @@
 
 import api_keys
 import gleam/bool
-import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import hub/access
@@ -37,11 +36,11 @@ pub fn offered(
     }),
   )
   use <- bool.guard(payer != None, Ok([]))
-  use keys <- result.try(
-    session_activity.request_keys(context.db, turn_id)
+  use interactive <- result.try(
+    session_activity.interactive(context.db, turn_id)
     |> result.replace_error(access.Unknown),
   )
-  use <- bool.guard(keys == [] || list.any(keys, automated), Ok([]))
+  use <- bool.guard(!interactive, Ok([]))
   use part <- result.map(
     split_guard.part_of(context, session_id, turn_id)
     |> result.replace_error(access.Unknown),
@@ -49,15 +48,6 @@ pub fn offered(
   case part {
     Some(_) -> []
     None -> [tool]
-  }
-}
-
-/// Triggers, process wakes and board tasks can all start unattended work.
-/// A caller choosing one of their prefixes can only take the tool away.
-fn automated(key: String) -> Bool {
-  case key {
-    "trigger-" <> _ | "wake-" <> _ | "task-" <> _ -> True
-    _ -> False
   }
 }
 

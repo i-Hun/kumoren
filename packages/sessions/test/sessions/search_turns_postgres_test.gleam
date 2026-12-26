@@ -31,6 +31,33 @@ pub fn only_visible_turns_and_never_drafts_or_wildcards_test() -> Nil {
   assert session_matches.find(db, [mine], query) == Ok([])
 }
 
+pub fn only_a_sole_string_text_field_unwraps_an_imported_answer_test() -> Nil {
+  use _, _, db <- support.with_turns
+  let detailed = "{\"text\":\"Summary\",\"detail\":\"Breakdown\"}"
+  let numeric = "{\"text\":42}"
+  let cases = [
+    #(detailed, "Breakdown", detailed),
+    #(numeric, "text", numeric),
+    #("{\"text\":\"Just the answer\"}", "answer", "Just the answer"),
+  ]
+  use example <- list.each(cases)
+  let #(answer, term, snippet) = example
+  let mine = support.fresh("own")
+  let assert Ok(_) =
+    session_imports.exchange(
+      db,
+      session_id: mine,
+      id: support.fresh("exchange"),
+      text: "Why?",
+      answer:,
+      sandbox_name: "local",
+      at: timestamp.system_time(),
+    )
+  let assert Some(query) = session_matches.query(term)
+  let assert Ok([hit]) = session_matches.find(db, [mine], query)
+  assert hit.snippet == snippet
+}
+
 pub fn newest_twenty_matching_turns_with_one_hit_each_test() -> Nil {
   use _, _, db <- support.with_turns
   let mine = support.fresh("own")

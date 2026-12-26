@@ -12,6 +12,7 @@ import gleam/result
 import gleam/string
 import hub/access
 import hub/access_record
+import hub/message_intake
 import hub/previous_result
 import hub/team_board/shared.{type Board, type Problem}
 import rights
@@ -143,11 +144,12 @@ fn open(
     None -> Ok(Nil)
   })
   use receipt <- result.try(
-    board.context.accept_message(
+    board.context.accept_with_choice(
       session_id,
       name,
       text,
       sessions.per_turn_sandbox,
+      message_intake.Automation(message_intake.Operator),
     )
     |> result.map_error(shared.Turn),
   )

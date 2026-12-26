@@ -6,6 +6,7 @@ import gleam/option.{None, Some}
 import session_activity.{Activity, Turn}
 import sessions
 import sessions/support
+import storage
 
 pub fn a_session_without_a_turn_has_no_activity_test() -> Nil {
   use _, messages, db <- support.with_turns
@@ -35,20 +36,23 @@ pub fn the_running_turn_decides_before_the_latest_one_test() -> Nil {
 pub fn a_correction_counts_only_for_the_turn_that_has_it_test() -> Nil {
   use turns, messages, db <- support.with_turns
   let id = support.fresh("activity")
-  let accept = fn(key) {
-    let assert Ok(sessions.Accepted(sequence:)) =
-      sessions.accept_message(messages, id, key, "Hello", "local")
-    sequence
+  let first =
+    support.open_turn(turns, id, support.message(messages, id, "Hello"))
+  assert session_activity.interactive(db, "unknown") == Ok(False)
+  assert session_activity.interactive(db, first) == Ok(True)
+  let assert Ok(Nil) = {
+    use tx <- storage.transaction(db, fn(failure) { failure })
+    let #(automatic, _) = sessions.in_transaction(tx, True)
+    let assert Ok(sessions.Accepted(2)) =
+      sessions.accept_message(automatic, id, "job", "Hello", "local")
+    Ok(Nil)
   }
-  let first = support.open_turn(turns, id, accept("person"))
-  let _ = accept("automatic")
-  let assert Ok(keys) = session_activity.request_keys(db, first)
-  assert list.contains(keys, "person") && list.contains(keys, "automatic")
+  assert session_activity.interactive(db, first) == Ok(False)
   let assert Ok(_) = sessions.stop_turn(turns, session_id: id, turn_id: first)
   let assert Ok([_, sessions.Entry(turn: Some(next), ..)]) =
     sessions.read_session(turns, id)
-  assert session_activity.request_keys(db, first) == Ok(["person"])
-  assert session_activity.request_keys(db, next.turn_id) == Ok(["automatic"])
+  assert session_activity.interactive(db, first) == Ok(True)
+  assert session_activity.interactive(db, next.turn_id) == Ok(False)
   let assert Ok(_) =
     sessions.stop_turn(turns, session_id: id, turn_id: next.turn_id)
   Nil

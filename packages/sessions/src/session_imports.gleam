@@ -51,7 +51,7 @@ fn write(
   use tx <- storage.transaction(db, on_failure: unstored)
   let handler.Command(session_id:, id:, text:, sandbox_name:, ..) = command
   use receipt <- result.try(sessions.accept_message(
-    sessions.in_transaction(tx).0,
+    sessions.in_transaction(tx, False).0,
     session_id:,
     request_key: handler.prefix <> id,
     text:,

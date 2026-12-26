@@ -88,10 +88,13 @@ pub fn a_message_that_was_stored_and_not_noted_is_not_sent_twice_test() -> Nil {
   let id = due(context, "local", None, 5)
   // The hub stores the message and hears nothing of it.
   let lost =
-    Context(..context, accept_message: fn(session, key, text, sandbox) {
-      let _ = context.accept_message(session, key, text, sandbox)
-      Error(sessions.TryAgain)
-    })
+    Context(
+      ..context,
+      accept_with_choice: fn(session, key, text, sandbox, choice) {
+        let _ = context.accept_with_choice(session, key, text, sandbox, choice)
+        Error(sessions.TryAgain)
+      },
+    )
   trigger_loop.pass(lost, now: now())
   let assert [waiting] = past(context, "local", id)
   assert waiting.outcome == None
