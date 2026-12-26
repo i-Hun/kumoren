@@ -3,6 +3,7 @@
 //// and the host. Never a command.
 
 import audit
+import egress
 import gleam/bit_array
 import gleam/crypto
 import gleam/dict
@@ -105,17 +106,25 @@ pub fn denied_host(sandbox: String, host: String) -> audit.Action {
   )
 }
 
-/// A host as a code of the action log, which takes 128 characters.
+/// Equality rejects normalization, extra commas and multiple names.
+pub fn exact_host(host: String) -> Bool {
+  egress.names(host) == Ok([host])
+}
+
+/// The action log takes 128 characters. Keep only names and fixed gate codes.
 pub fn host_fact(host: String) -> audit.Fact {
-  let characters = "abcdefghijklmnopqrstuvwxyz0123456789-."
-  let fits =
-    host != ""
-    && string.length(host) <= 128
-    && list.all(string.to_graphemes(host), string.contains(characters, _))
-  audit.Code(case fits {
-    True -> host
-    False -> "sha256:" <> digest(host)
-  })
+  case host {
+    "head-timeout"
+    | "head-too-large"
+    | "too-many-connections"
+    | "invalid-request"
+    | "unknown" -> audit.Code(host)
+    _ ->
+      case string.code_unit_size(host) <= 128 && exact_host(host) {
+        True -> audit.Code(host)
+        False -> audit.Code("sha256:" <> digest(host))
+      }
+  }
 }
 
 /// The asked action is text of the caller unless it is one of these.

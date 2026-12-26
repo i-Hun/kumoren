@@ -4,25 +4,28 @@ Open the address that your company gave you and sign in. On your own computer it
 
 ## Chat
 
-- **New conversation:** choose a personal or team agent and a model, then describe the task.
+- **New conversation:** pick a personal or team agent and a model.
 - **While it works** you can send a correction, or press **Stop**.
-- **Waiting messages:** **Move up** or **Move down** reorders messages or corrections. **Cancel** keeps them visible but unsent. These controls disappear once the agent takes them.
-- **Between turns** you can switch models or written agents. Replace unavailable models before sending.
+- Move or cancel waiting messages. Switch model or agent between turns.
 - **Dictate** with the microphone button, if your operator set up dictation.
 - **Under the message box** you see the state and what the conversation has cost.
-- The menu of a conversation renames it or removes it from your list. Removing hides it; it deletes nothing.
+- The menu of a conversation renames it or removes it from your list. Removing deletes nothing.
 
-Sometimes the agent asks a question with a few answers. Pick one or write your own. Without an answer before the time shown, it goes on with the default.
+The agent may ask a question: pick an answer or write one. Unanswered in time, it takes the default.
 
 ## Your instructions
 
 **Your instructions** (`/app/instructions`) tell your personal agent once how to work with you: tone, language, habits. It follows them from your next message; agents of teams do not get them. They give it no right and switch off no question. A text may have 4,000 characters, and earlier versions stay.
 
+## Wiki
+
+**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
+
 ## Approvals
 
 Your company decides what agents ask first. By default they ask almost nothing: they change, send and delete through their tools on their own.
 
-When one asks, the card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole, with everything on it shown.
+The card shows exactly what would be done: **Approve** it once or **Deny** it. A list or plan of calls is approved as a whole.
 
 ## Your accounts
 
@@ -39,13 +42,14 @@ A skill is written instructions, with tables or templates, that agents follow fo
 - **Skills** (`/app/skills`) finds those you may use and lets you write your own. **Import skills** there takes ready ones from a commit of a repository or an archive, as drafts.
 - A new version is a draft. **Send to review**, then whoever may publish it (for your own skill, you) presses **Publish** and **Put in use**.
 - To change somebody else's skill, open it and **Propose a change**. The answer is under **Proposed changes**.
+- After work with several steps your agent may suggest a skill. Nothing is saved until you press **Keep for me**; with the agent of a team you can also send it to the team for review. The suggestion shows in the web only.
 - You can share a skill that you publish with a team.
 
 ## Agents
 
 An agent is one text for one job: what to do, and the tools and skills for it. It gives you no rights beyond your own.
 
-- **Written agent:** choose one at the start or between turns. Clear it for the base agent.
+- **Written agent:** choose it at the start or between turns.
 - **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
 - Review, publishing and going back to an older version work as for a skill.
@@ -69,7 +73,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A day or month (UTC) limit starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 

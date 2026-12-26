@@ -65,7 +65,7 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 
 ## Agents, teams, work
 
-Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md).
+Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md), [gateway-tool-policy.ts](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/apps/controller/src/drivers/compute/gateway-tool-policy.ts).
 
 | Capability | Omnara | OCE | Kumonren | Issue, card |
 |---|---|---|---|---|
@@ -80,11 +80,12 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Schedules, webhooks and wake-ups | yes | partial | yes | #135 t_d489326e |
 | Skills with versions, review, sharing | partial | partial | yes |  |
 | Skill and plugin package import | partial | yes | yes |  |
+| Agent suggests a skill after work | no | partial | yes |  |
 | Memory the agent reads and writes, with search | yes | partial | yes |  |
 | Memory screen | yes | partial | yes |  |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its own JSON format and a Hermes export.
+- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
 
 ## Sandbox, machines, keys
 
@@ -95,7 +96,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Sandbox on Docker and Kubernetes, lasting disk | partial | partial | yes |  |
 | Image and size per agent | yes | partial | no | #287 t_a0843ce5 |
 | Egress rules per team and agent | partial | yes | yes |  |
-| Allow a refused host from the web | no | yes | no | none |
+| Allow a refused host from the web | no | yes | yes | Administrators, existing lists only |
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
@@ -120,7 +121,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
-| Agent runtime logs and diagnostics in the web | partial | yes | no | none |
+| Agent runtime logs and diagnostics in the web | partial | yes | partial | Recent sandbox events and configuration, not process output |
 | MCP servers managed in the web | yes | yes | yes |  |
 | Metrics, readiness, alerts | yes | partial | yes |  |
 | Traces over OTLP | yes | yes | yes |  |

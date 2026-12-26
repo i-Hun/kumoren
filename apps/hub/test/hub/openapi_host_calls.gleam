@@ -2,17 +2,19 @@
 
 import egress
 import exception
-import gleam/http.{Delete, Get, Put}
+import gleam/http.{Delete, Get, Post, Put}
 import gleam/json
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
+import hub/action_log_support
 import hub/api_session_support
 import hub/company_people
 import hub/context.{type Context}
 import hub/openapi.{type Operation}
 import hub/openapi_broken as broken
 import hub/openapi_calls
+import hub/sandbox_record
 import hub/support
 import people
 import wisp.{type Request}
@@ -30,6 +32,7 @@ pub fn host_operation(of: Operation) -> Nil {
     |> simulate.header("authorization", "Bearer " <> support.access_token)
   case of.method {
     Get -> read(of, context, admin, request)
+    Post -> allow(of, context, admin, request, team)
     Put -> put(of, context, admin, request)
     Delete -> reset(of, context, admin, request)
     _ -> panic as "no calls test for this method"
@@ -123,6 +126,55 @@ fn put(
       list.append(common, [expect(context, of, 204, good)]),
     )
   })
+}
+
+fn allow(
+  of: Operation,
+  context: Context,
+  admin: String,
+  request: Request,
+  team: String,
+) -> Nil {
+  use <- restored(context)
+  let scope = case of.path {
+    "/api/v1/sandbox-hosts" -> egress.company
+    _ -> "team/" <> team
+  }
+  let host = "mirror.example.org"
+  let mark = action_log_support.mark(context.db)
+  assert context.record(sandbox_record.denied_host("shared", host)) == Ok(Nil)
+  let assert [entry] = action_log_support.after(context.db, mark)
+  let body =
+    json.object([#("event", json.int(entry.id)), #("host", json.string(host))])
+  let good = simulate.json_body(request, body)
+  let common = [
+    expect(context, of, 404, good),
+    expect(context, of, 400, openapi_calls.raw(good, "{")),
+    expect(context, of, 401, openapi_calls.without_token(good)),
+    expect(
+      context,
+      of,
+      403,
+      api_session_support.without_form_key(context, good),
+    ),
+    expect(
+      context,
+      of,
+      413,
+      openapi_calls.raw(good, string.repeat(" ", 200_001)),
+    ),
+    expect(context, of, 415, simulate.string_body(good, "Hello")),
+    expect(context, of, 422, simulate.json_body(request, json.object([]))),
+    ..broken_database(context, of, good)
+  ]
+  use <- company_people.local_administrator(context.db, admin)
+  let inherited = expect(context, of, 409, good)
+  assert egress.set(context.db, scope, Some([])) == Ok(Nil)
+  openapi_calls.covered(of, [
+    expect(context, of, 204, good),
+    inherited,
+    ..common
+  ])
 }
 
 fn reset(

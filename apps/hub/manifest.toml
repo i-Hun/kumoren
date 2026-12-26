@@ -109,6 +109,7 @@ packages = [
   { name = "ts_chatterbox", version = "0.16.0", build_tools = ["rebar3"], requirements = ["hpack_erl"], otp_app = "chatterbox", source = "hex", outer_checksum = "34C145C702F3A8D22F49A189EB34579EF3DB68F9A98A82D19B5CF6E390AAD54F" },
   { name = "usage", version = "0.1.0", build_tools = ["gleam"], requirements = ["audit", "gleam_stdlib", "pog", "storage"], source = "local", path = "../../packages/usage" },
   { name = "webhooks", version = "0.1.0", build_tools = ["gleam"], requirements = ["gleam_crypto", "gleam_json", "gleam_stdlib", "jobs", "pog", "storage"], source = "local", path = "../../packages/webhooks" },
+  { name = "wiki", version = "0.1.0", build_tools = ["gleam"], requirements = ["gleam_crypto", "gleam_stdlib", "gleam_time", "pog", "storage"], source = "local", path = "../../packages/wiki" },
   { name = "wisp", version = "2.2.2", build_tools = ["gleam"], requirements = ["directories", "exception", "filepath", "gleam_crypto", "gleam_erlang", "gleam_http", "gleam_json", "gleam_stdlib", "houdini", "logging", "marceau", "mist", "simplifile"], otp_app = "wisp", source = "hex", outer_checksum = "5FF5F1E288C3437252ABB93D8F9CF42FF652CE7AD54480CFE736038DC09C4F22" },
   { name = "youid", version = "1.6.2", build_tools = ["gleam"], requirements = ["gleam_crypto", "gleam_stdlib", "gleam_time"], otp_app = "youid", source = "hex", outer_checksum = "FD6FB83CCDC074F2C3687DDFB71B82C3680A35CB724F3100D1D07DBD43B559A5" },
 ]
@@ -168,4 +169,5 @@ tasks = { path = "../../packages/tasks" }
 triggers = { path = "../../packages/triggers" }
 usage = { path = "../../packages/usage" }
 webhooks = { path = "../../packages/webhooks" }
+wiki = { path = "../../packages/wiki" }
 wisp = { version = ">= 2.2.2 and < 3.0.0" }

@@ -1,26 +1,24 @@
 //// Public entry of the skill module. Other packages import only this file.
 ////
-//// A skill is a directory with `SKILL.md`, a written agent with `AGENT.md`.
-//// The registry keeps versions and labels; only checked texts can be reviewed,
-//// published or read with `read_skill`. Nothing here runs them or grants rights.
+//// A skill is a directory of text files with a `SKILL.md`. The registry keeps
+//// its versions and labels; this module decides which text may become one. A
+//// text that does not pass the check is neither reviewed nor published, and
+//// `read_skill` gives only texts that passed it. A skill is data: nothing here
+//// runs any part of it, and it gives no right. An agent that people write is
+//// kept the same way, with `AGENT.md` for `SKILL.md`.
 ////
 //// `scopes` are the scopes in which the person may take this step, as in the
 //// registry. History and labels of a skill are read and moved through the
 //// registry with the record `Record(scope, registry.Skill, name)`.
 ////
-//// A scope may share a skill with others: until revoked, they can find it,
-//// read it under a label (not drafts or history) and propose changes. The
-//// owner compares each proposal with its base version and declines or takes
-//// it as the next draft, still subject to review.
-////
-//// The types are repeated in `skill_hub/domain`, because the slices need them
-//// and cannot import this file.
+//// A shared skill can be read under a label and changes to it proposed, until
+//// the owner revokes it. A proposal taken as a draft still needs review.
+//// The types are repeated in `skill_hub/domain` for the slices.
 
 import gleam/dict.{type Dict}
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import gleam/result
-import gleam/string
 import pog
 import registry
 import skill_hub/adapters
@@ -195,6 +193,11 @@ pub fn inspect(
       findings: list.map(found.findings, finding),
     )
   })
+}
+
+/// What the check of submit and publish finds in files that are not stored.
+pub fn findings(name: String, files: List(File)) -> List(Finding) {
+  check.unstored(name, list.map(files, file_to_domain)) |> list.map(finding)
 }
 
 /// A step of `registry.change_state`. Submit and publish check the text first
@@ -472,10 +475,7 @@ pub fn source_kind(source: Source) -> String {
 
 /// The same entry without its first directory; an entry at the top has none.
 pub fn below_top(entry: Entry) -> Option(Entry) {
-  case string.split_once(entry.path, "/") {
-    Ok(#(_, "")) | Error(_) -> None
-    Ok(#(_, below)) -> Some(outside.Entry(..entry, path: below))
-  }
+  outside.below_top(entry)
 }
 
 pub fn file_entry(path: String, bytes: BitArray) -> Entry {

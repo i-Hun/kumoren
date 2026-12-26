@@ -60,7 +60,7 @@ useWhenSignedIn(load)
         </UButton>
       </form>
     </PageSection>
-    <SandboxHosts v-if="managed?.may_create" />
+    <SandboxHosts v-if="managed?.may_create" :teams="managed.teams" />
     <PageSection title="Board of a team">
       <form class="flex gap-2" @submit.prevent="show">
         <UInput v-model="team" aria-label="Name of the team" placeholder="name" />

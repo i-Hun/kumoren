@@ -31,7 +31,7 @@ Rules for coding agents. Read [docs/CODE.md](docs/CODE.md) before writing code.
 
 ## Commands
 
-Run them inside the package you changed. Tests of `packages/api_keys`, `packages/approvals`, `packages/audit`, `packages/delegation`, `packages/directory`, `packages/egress`, `packages/erasure`, `packages/files`, `packages/history`, `packages/images`, `packages/instructions`, `packages/jobs`, `packages/mattermost`, `packages/mcp_calls`, `packages/mcp_hub`, `packages/memory`, `packages/models`, `packages/people`, `packages/questions`, `packages/registry`, `packages/rights`, `packages/sessions`, `packages/skill_hub`, `packages/storage`, `packages/tasks`, `packages/triggers`, `packages/usage` and `packages/webhooks` need `DATABASE_URL` and `scripts/migrate.sh`.
+Run them inside the package you changed. Tests of `packages/api_keys`, `packages/approvals`, `packages/audit`, `packages/delegation`, `packages/directory`, `packages/egress`, `packages/erasure`, `packages/files`, `packages/history`, `packages/images`, `packages/instructions`, `packages/jobs`, `packages/mattermost`, `packages/mcp_calls`, `packages/mcp_hub`, `packages/memory`, `packages/models`, `packages/people`, `packages/questions`, `packages/registry`, `packages/rights`, `packages/sessions`, `packages/skill_hub`, `packages/storage`, `packages/tasks`, `packages/triggers`, `packages/usage`, `packages/webhooks` and `packages/wiki` need `DATABASE_URL` and `scripts/migrate.sh`.
 
 ```sh
 gleam format src test
