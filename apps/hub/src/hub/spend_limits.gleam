@@ -1,7 +1,8 @@
 //// The limits of people and teams as a person reads and changes them, and the
 //// warning before one is reached. Only an administrator changes a limit; a lead
 //// sees that of their team (ADR-0105). A change and its entry in the action log
-//// are stored together.
+//// are stored together. A person or a team may have three limits: of all time,
+//// of each day and of each month, both of UTC (ADR-0110).
 
 import audit
 import gleam/dict.{type Dict}
@@ -12,9 +13,9 @@ import gleam/string
 import hub/context.{type Context}
 import hub/record
 import hub/spend_report_view.{type Sees}
+import limit_windows
 import people.{type Person}
 import rights
-import spend_report
 import storage
 import usage
 
@@ -26,14 +27,27 @@ pub type Kind {
   OfTeam
 }
 
+/// How often a limit starts over.
+pub type Every {
+  Never
+  Day
+  Month
+}
+
+/// The limit of one window and what is used of it now.
+pub type Amount {
+  Amount(limit_micro: Option(Int), used_micro: Int)
+}
+
 pub type Limit {
   Limit(
     kind: Kind,
     /// The id of the person or the name of the team.
     id: String,
     name: String,
-    limit_micro: Option(Int),
-    used_micro: Int,
+    ever: Amount,
+    day: Amount,
+    month: Amount,
   )
 }
 
@@ -51,7 +65,7 @@ pub type State {
 }
 
 pub type Warning {
-  Warning(whose: Whose, state: State)
+  Warning(whose: Whose, every: Every, state: State)
 }
 
 /// Why no limit was read or changed.
@@ -85,63 +99,57 @@ pub fn list(
       #(person.id, dict.get(names, person.id) |> result.unwrap(person.name)),
     ]
   }
-  use people_limits <- result.try(limits_of(
-    context,
-    OfPerson,
-    "person/",
-    spend_report.ByPerson,
-    persons,
-  ))
-  use team_limits <- result.map(limits_of(
-    context,
-    OfTeam,
-    "team/",
-    spend_report.ByTeam,
-    list.map(seen.teams, fn(team) { #(team, team) }),
-  ))
-  #(seen.company, list.append(people_limits, team_limits))
+  let persons =
+    list.map(persons, fn(one) { #(OfPerson, "person/" <> one.0, one.0, one.1) })
+  let teams =
+    list.map(seen.teams, fn(team) { #(OfTeam, "team/" <> team, team, team) })
+  let shown = list.append(persons, teams)
+  use amounts <- result.map(amounts(context, list.map(shown, fn(one) { one.1 })))
+  let limits =
+    list.map(shown, fn(one) {
+      let #(kind, account, id, name) = one
+      let of = fn(every) {
+        amount(amounts, account, period_of(every, context.period))
+      }
+      Limit(kind, id, name, of(Never), of(Day), of(Month))
+    })
+  #(seen.company, limits)
 }
 
-/// `of` is the id and the name of each.
-fn limits_of(
-  context: Context,
-  kind: Kind,
-  prefix: String,
-  key: spend_report.Key,
-  of: List(#(String, String)),
-) -> Result(List(Limit), Failure) {
-  use capped <- result.try(used(
-    context,
-    list.map(of, fn(one) { prefix <> one.0 }),
-  ))
-  // What has no limit has no count of its own, so the report says it.
-  use spent <- result.map(
-    spend_report.read(context.db, period: context.period, of: None, by: key)
-    |> result.map_error(Database),
-  )
-  let spent =
-    list.map(spent, fn(row) { #(row.key, row.settled_micro + row.held_micro) })
-    |> dict.from_list
-  use #(id, name) <- list.map(of)
-  case dict.get(capped, prefix <> id) {
-    Ok(#(limit, used)) -> Limit(kind, id, name, Some(limit), used)
-    Error(Nil) -> {
-      let used = dict.get(spent, prefix <> id) |> result.unwrap(0)
-      Limit(kind, id, name, None, used)
-    }
-  }
-}
-
-/// `#(limit_micro, used_micro)` by account, of those that have a limit.
-fn used(
+/// The three windows of each of these accounts.
+fn amounts(
   context: Context,
   accounts: List(String),
-) -> Result(Dict(String, #(Int, Int)), Failure) {
-  usage.used(context.db, accounts, context.period)
+) -> Result(Dict(#(String, String), Amount), Failure) {
+  limit_windows.read(context.db, accounts, context.period)
   |> result.map_error(Database)
-  |> result.map(fn(rows) {
-    list.map(rows, fn(row) { #(row.0, #(row.1, row.2)) }) |> dict.from_list
+  |> result.map(fn(windows) {
+    list.map(windows, fn(window) {
+      #(
+        #(window.account, window.window),
+        Amount(window.limit_micro, window.used_micro),
+      )
+    })
+    |> dict.from_list
   })
+}
+
+fn amount(
+  amounts: Dict(#(String, String), Amount),
+  account: String,
+  window: String,
+) -> Amount {
+  dict.get(amounts, #(account, window))
+  |> result.unwrap(Amount(None, 0))
+}
+
+/// The period under which a limit is stored.
+pub fn period_of(every: Every, period: String) -> String {
+  case every {
+    Never -> period
+    Day -> limit_windows.day
+    Month -> limit_windows.month
+  }
 }
 
 /// The limits that stop this person, or will soon. It names no amounts: a member
@@ -163,7 +171,7 @@ pub fn warnings(
       }
     })
   ]
-  use capped <- result.try(used(
+  use amounts <- result.try(amounts(
     context,
     list.map(accounts, fn(account) { account.0 }),
   ))
@@ -177,6 +185,7 @@ pub fn warnings(
           Some(usage.Budget(limit_micro:, reserved_micro:, settled_micro:)) ->
             warning(
               InstallationLimit,
+              Never,
               limit_micro,
               reserved_micro + settled_micro,
             )
@@ -185,18 +194,20 @@ pub fn warnings(
       })
   })
   list.flat_map(accounts, fn(account) {
-    case dict.get(capped, account.0) {
-      Ok(#(limit, used)) -> warning(account.1, limit, used)
-      Error(Nil) -> []
+    use every <- list.flat_map([Never, Day, Month])
+    let found = amount(amounts, account.0, period_of(every, context.period))
+    case found.limit_micro {
+      Some(limit) -> warning(account.1, every, limit, found.used_micro)
+      None -> []
     }
   })
   |> list.append(installation)
 }
 
-fn warning(whose: Whose, limit: Int, used: Int) -> List(Warning) {
+fn warning(whose: Whose, every: Every, limit: Int, used: Int) -> List(Warning) {
   case used >= limit, used * 100 >= limit * warn_from {
-    True, _ -> [Warning(whose, Reached)]
-    False, True -> [Warning(whose, Near)]
+    True, _ -> [Warning(whose, every, Reached)]
+    False, True -> [Warning(whose, every, Near)]
     False, False -> []
   }
 }
@@ -207,9 +218,10 @@ pub fn set(
   person: Person,
   kind: Kind,
   id: String,
+  every: Every,
   limit_micro: Option(Int),
 ) -> Result(Nil, Failure) {
-  let outcome = store(context, person, kind, id, limit_micro)
+  let outcome = store(context, person, kind, id, every, limit_micro)
   case outcome {
     Error(Forbidden) -> {
       let who = audit.Person(person.id)
@@ -238,8 +250,10 @@ fn store(
   person: Person,
   kind: Kind,
   id: String,
+  every: Every,
   limit_micro: Option(Int),
 ) -> Result(Nil, Failure) {
+  let period = period_of(every, context.period)
   use tx <- storage.transaction(context.db, on_failure: Database)
   let store = rights.in_transaction(tx)
   use managed <- result.try(
@@ -276,7 +290,7 @@ fn store(
     usage.set_limit(
       usage.limits_in(usage.postgres(context.db), tx),
       account:,
-      period: context.period,
+      period:,
       limit_micro:,
     )
     |> result.map_error(Money),
@@ -291,7 +305,7 @@ fn store(
     tx,
     audit.Action(
       ..entry,
-      facts: dict.from_list([#("period", audit.Code(context.period)), ..facts]),
+      facts: dict.from_list([#("period", audit.Code(period)), ..facts]),
     ),
   )
   |> result.map_error(Database)

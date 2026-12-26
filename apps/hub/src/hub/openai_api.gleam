@@ -1,4 +1,4 @@
-//// The part of the OpenAI API that a client needs to ask the agent (ADR-0114):
+//// The part of the OpenAI API that a client needs to ask the agent (ADR-0117):
 //// `GET /v1/models` and `POST /v1/chat/completions`. A request is a message in
 //// a conversation, as through the public API, and the key of a program opens
 //// the same there. Served by Mist, because an answer may be a stream.
@@ -37,8 +37,19 @@ const body_limit = 2_000_000
 /// as long as the usual client waits.
 const looks_without_stream = 1200
 
-/// `path` is what follows `/v1`.
-pub fn handle(
+/// Serves what is under `/v1`, and leaves every other request to `otherwise`.
+pub fn serve(
+  request: Request(mist.Connection),
+  context: Context,
+  otherwise: fn(Request(mist.Connection)) -> Response(mist.ResponseData),
+) -> Response(mist.ResponseData) {
+  case request.path_segments(request) {
+    ["v1", ..path] -> handle(request, context, path)
+    _ -> otherwise(request)
+  }
+}
+
+fn handle(
   request: Request(mist.Connection),
   context: Context,
   path: List(String),

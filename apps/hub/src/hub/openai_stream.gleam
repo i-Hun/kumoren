@@ -1,4 +1,4 @@
-//// The answer to a taken message as a stream of chunks (ADR-0114). Mist
+//// The answer to a taken message as a stream of chunks (ADR-0117). Mist
 //// writes them as they are, so that a comment can keep a quiet stream open.
 
 import gleam/erlang/process.{type Subject}

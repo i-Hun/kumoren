@@ -73,7 +73,7 @@ fn index(of: Operation, context: Context) -> Nil {
         "Alarm",
         "Look",
         None,
-        triggers.event(triggers.standard),
+        triggers.event(triggers.standard, None),
         None,
       ),
       now: 0,

@@ -1,5 +1,5 @@
 //// What a client of the OpenAI chat completions API sends and gets back, as far
-//// as the hub speaks it (ADR-0114). Pure.
+//// as the hub speaks it (ADR-0117). Pure.
 
 import gleam/bool
 import gleam/dict

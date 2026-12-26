@@ -22,6 +22,13 @@ pub const per_person = 100
 
 const expression_limit = 100
 
+const field_limit = 200
+
+/// How many values a filter of events may have, and the characters of each.
+const values_limit = 20
+
+const value_limit = 100
+
 /// Times that the clock of a zone skips. A change of the clock hides at most a
 /// day of minutes.
 const skipped_limit = 1500
@@ -32,8 +39,9 @@ pub type Plan {
   /// zone. A day of the month and a day of the week that are both given must
   /// both match.
   Cron(expression: String, zone: String)
-  /// Each time another program sends an event that passes this check.
-  Event(check: Check)
+  /// Each time another program sends an event that passes this check, and, if
+  /// `only` is given, that it narrows to.
+  Event(check: Check, only: Option(Only))
 }
 
 /// How a program shows that an event is its own. Header names are lower case.
@@ -45,6 +53,13 @@ pub type Check {
   Signed(header: String)
   /// The secret itself in this header.
   Token(header: String)
+}
+
+/// Which events start a run: those whose JSON body has one of these values in
+/// this field. The field is named by the keys that lead to it, with dots, such
+/// as `object_attributes.action`.
+pub type Only {
+  Only(field: String, values: List(String))
 }
 
 /// What a person asks for.
@@ -79,6 +94,7 @@ pub type Invalid {
   NeverStarts
   InvalidHeader
   InvalidScript
+  InvalidFilter
 }
 
 /// The expression gives no next time, or cannot be read.
@@ -133,7 +149,11 @@ pub fn checked(draft: Draft) -> Result(Draft, Invalid) {
         False -> Ok(Draft(..draft, name:))
       }
     Once(_) -> Ok(Draft(..draft, name:))
-    Event(check:) ->
+    Event(check:, only:) -> {
+      use <- bool.guard(
+        !option.unwrap(option.map(only, is_filter), True),
+        Error(InvalidFilter),
+      )
       case check {
         Standard -> Ok(Draft(..draft, name:))
         Signed(header:) | Token(header:) ->
@@ -142,7 +162,22 @@ pub fn checked(draft: Draft) -> Result(Draft, Invalid) {
             False -> Error(InvalidHeader)
           }
       }
+    }
   }
+}
+
+fn is_filter(only: Only) -> Bool {
+  let short = fn(text, limit) {
+    string.length(text) <= limit && !string.contains(text, "\u{0}")
+  }
+  let count = list.length(only.values)
+  short(only.field, field_limit)
+  && !list.contains(string.split(only.field, "."), "")
+  && count > 0
+  && count <= values_limit
+  && list.all(only.values, fn(value) {
+    value != "" && short(value, value_limit)
+  })
 }
 
 /// A lower-case name, as the server gives the headers of a request.
@@ -161,7 +196,7 @@ pub fn first(
   after after: Int,
 ) -> Result(Option(Start), Unplanned(failure)) {
   case plan {
-    Event(_) -> Ok(None)
+    Event(..) -> Ok(None)
     Once(at:) ->
       case at > after {
         True -> Ok(Some(Start(at:, wall: at)))
@@ -221,7 +256,7 @@ pub fn after_run(
   now: Int,
 ) -> Result(Option(Start), Unplanned(failure)) {
   case plan {
-    Once(_) | Event(_) -> Ok(None)
+    Once(_) | Event(..) -> Ok(None)
     Cron(expression:, zone:) ->
       following(calendar, expression, zone, now) |> result.map(Some)
   }

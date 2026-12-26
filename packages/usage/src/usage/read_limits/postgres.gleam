@@ -33,3 +33,16 @@ pub fn used(
     #(row.account, row.limit_micro, row.used_micro)
   })
 }
+
+/// What each of these accounts used in each window, and the limits.
+pub fn windows(
+  db: pog.Connection,
+  accounts: List(String),
+  period: String,
+) -> Result(List(sql.AccountWindowsRow), storage.Failure) {
+  use returned <- result.map(
+    sql.account_windows(db, accounts, period)
+    |> result.map_error(storage.failure),
+  )
+  returned.rows
+}

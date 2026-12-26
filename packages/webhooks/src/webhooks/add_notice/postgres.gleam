@@ -8,16 +8,17 @@ import pog
 import storage
 import webhooks/add_notice/sql
 
-/// The number of the new notice, none when the program of the key hears nothing.
+/// The number of the new notice, none when nothing is heard there.
 pub fn add(
   tx: pog.Connection,
   key_id: String,
   turn_id: String,
   conversation: String,
   state: String,
+  team: String,
 ) -> Result(Option(Int), storage.Failure) {
   use added <- result.map(
-    sql.add_notice(tx, key_id, turn_id, conversation, state)
+    sql.add_notice(tx, key_id, turn_id, conversation, state, team)
     |> result.map_error(storage.failure),
   )
   list.first(added.rows)

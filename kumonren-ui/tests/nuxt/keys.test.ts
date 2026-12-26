@@ -224,6 +224,20 @@ describe('keys', () => {
     await vi.waitFor(() => expect(changes()[0]).toMatchObject({ method: 'DELETE', path }))
   })
 
+  it('sets one address for all conversations of the person', async () => {
+    const changes = await hub([secret], true, [], {
+      'GET /api/v1/notifications': [json({ url: null, failing_since: null, notifications: [] })],
+      'PUT /api/v1/notifications': [json({ secret: 'whsec_mine' })],
+    })
+    const page = await open()
+    const address = page.get('input[aria-label="Address for your conversations"]')
+    await address.setValue('https://hooks.example.com/me')
+    await address.element.closest('form')!.dispatchEvent(new Event('submit'))
+    const shown = 'input[aria-label="Secret of the signatures"]'
+    await vi.waitFor(() => expect(page.find(shown).exists()).toBe(true))
+    expect(changes()[0]).toMatchObject({ method: 'PUT', path: '/api/v1/notifications' })
+  })
+
   it('says when keys stop with the browser', async () => {
     await hub([secret], false)
     const page = await open()

@@ -41,16 +41,23 @@ fn add(
 ) -> Result(Nil, storage.Failure) {
   let #(cron, zone) = case draft.plan {
     domain.Cron(expression:, zone:) -> #(expression, zone)
-    domain.Once(_) | domain.Event(_) -> #("", "")
+    domain.Once(_) | domain.Event(..) -> #("", "")
   }
   let #(kind, header) = case draft.plan {
-    domain.Event(check:) ->
+    domain.Event(check:, ..) ->
       case check {
         domain.Standard -> #("standard", "")
         domain.Signed(header:) -> #("signed", header)
         domain.Token(header:) -> #("token", header)
       }
     domain.Once(_) | domain.Cron(..) -> #("", "")
+  }
+  let #(field, values) = case draft.plan {
+    domain.Event(only: Some(domain.Only(field:, values:)), ..) -> #(
+      field,
+      values,
+    )
+    domain.Event(only: None, ..) | domain.Once(_) | domain.Cron(..) -> #("", [])
   }
   let #(at, wall) = case start {
     Some(start) -> #(start.at, start.wall)
@@ -76,6 +83,8 @@ fn add(
       _ -> id
     },
     text(draft.script),
+    field,
+    values,
   )
   |> result.replace(Nil)
   |> result.map_error(storage.failure)

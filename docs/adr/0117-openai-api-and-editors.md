@@ -1,4 +1,4 @@
-# ADR-0114: An API of the OpenAI shape, and editors over ACP
+# ADR-0117: An API of the OpenAI shape, and editors over ACP
 
 Status: proposed 2026-12-26, together with its code.
 

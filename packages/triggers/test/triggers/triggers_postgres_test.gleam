@@ -8,6 +8,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import pog
 import storage
+import trigger_events
 import triggers
 
 /// 2026-01-01 00:00:00 UTC.
@@ -220,27 +221,65 @@ pub fn hubs_that_fire_at_once_add_one_run_test() -> Nil {
 pub fn an_event_is_taken_once_and_not_while_paused_test() -> Nil {
   use db <- with_db
   let person = person()
-  let plan = triggers.event(triggers.token("x-token"))
+  let plan = triggers.event(triggers.token("x-token"), None)
   let assert Ok(id) = triggers.create(db, person, draft(plan), now: new_year)
   let master = "a secret of the installation, long enough"
-  let headers = [#("x-token", triggers.secret(master, id))]
+  let headers = [#("x-token", trigger_events.secret(master, id))]
   let send = fn(body: String) {
-    let event = triggers.incoming(id, headers, <<body:utf8>>)
-    triggers.receive(db, master:, event:, now: new_year)
+    let event = trigger_events.incoming(id, headers, <<body:utf8>>)
+    trigger_events.receive(db, master:, event:, now: new_year)
   }
-  assert send("disk full") == Ok(triggers.Accepted)
-  assert send("disk full") == Ok(triggers.Repeated)
+  assert send("disk full") == Ok(trigger_events.Accepted)
+  assert send("disk full") == Ok(trigger_events.Repeated)
   let assert [run] = waiting(db, id)
   assert run.event == Some("disk full")
   // A pass of the clock adds nothing to a trigger of events.
   fire(db, new_year + 100 * hour)
   let assert Ok([_]) = triggers.history(db, person, id)
   assert triggers.pause(db, person, id) == Ok(True)
-  assert send("disk empty") == Error(triggers.TriggerPaused)
+  assert send("disk empty") == Error(trigger_events.TriggerPaused)
   assert triggers.resume(db, person, id, now: new_year) == Ok(Nil)
-  assert send("disk empty") == Ok(triggers.Accepted)
+  assert send("disk empty") == Ok(trigger_events.Accepted)
   assert triggers.remove(db, person, id) == Ok(True)
-  assert send("disk gone") == Error(triggers.Unauthorized)
+  assert send("disk gone") == Error(trigger_events.Unauthorized)
+}
+
+pub fn a_narrowed_trigger_keeps_its_filter_and_leaves_other_events_test() -> Nil {
+  use db <- with_db
+  let person = person()
+  let only = triggers.only("action", ["opened", "reopened"])
+  let plan = triggers.event(triggers.token("x-token"), Some(only))
+  let assert Ok(id) = triggers.create(db, person, draft(plan), now: new_year)
+  let assert Ok([stored]) = triggers.of_person(db, person)
+  assert stored.plan == plan
+  let master = "a secret of the installation, long enough"
+  let headers = [#("x-token", trigger_events.secret(master, id))]
+  let send = fn(body: String) {
+    let event = trigger_events.incoming(id, headers, <<body:utf8>>)
+    trigger_events.receive(db, master:, event:, now: new_year)
+  }
+  assert send("{\"action\":\"closed\"}") == Ok(trigger_events.Ignored)
+  assert waiting(db, id) == []
+  assert send("{\"action\":\"reopened\"}") == Ok(trigger_events.Accepted)
+  let assert [_] = waiting(db, id)
+  clear(db, person)
+}
+
+pub fn a_filter_needs_a_field_and_a_value_test() -> Nil {
+  use db <- with_db
+  let person = person()
+  let make = fn(field, values) {
+    let only = Some(triggers.only(field, values))
+    let plan = triggers.event(triggers.standard, only)
+    triggers.create(db, person, draft(plan), now: new_year)
+  }
+  let refused = Error(triggers.Invalid(triggers.invalid_filter))
+  assert make("", ["a"]) == refused
+  assert make("a..b", ["a"]) == refused
+  assert make("action", []) == refused
+  assert make("action", [""]) == refused
+  assert make("action", list.repeat("a", 21)) == refused
+  clear(db, person)
 }
 
 pub fn a_bound_run_with_a_script_is_found_by_its_session_test() -> Nil {

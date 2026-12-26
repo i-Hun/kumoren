@@ -4,12 +4,14 @@
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto
+import gleam/dynamic/decode.{type Decoder}
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import triggers/domain.{type Check}
+import triggers/domain.{type Check, type Only, Only}
 
 /// How far the time of a signed event may be from ours.
 const tolerance_seconds = 300
@@ -19,7 +21,13 @@ pub const waiting_limit = 100
 
 /// A trigger that waits for events.
 pub type Hook {
-  Hook(check: Check, salt: String, paused: Bool, waiting: Int)
+  Hook(
+    check: Check,
+    only: Option(Only),
+    salt: String,
+    paused: Bool,
+    waiting: Int,
+  )
 }
 
 pub type Store(failure) {
@@ -43,6 +51,8 @@ pub type Received {
   Accepted
   /// Taken before.
   Repeated
+  /// The trigger is narrowed to other events: no run.
+  Ignored
 }
 
 pub type NotReceived(failure) {
@@ -51,6 +61,8 @@ pub type NotReceived(failure) {
   TriggerPaused
   /// The body is not text.
   NotText
+  /// The trigger reads a field of the body, and the body is not JSON.
+  NotJson
   TooMany
   NotStored(failure)
 }
@@ -84,6 +96,10 @@ pub fn handle(
     bit_array.to_string(event.body) |> result.replace_error(NotText),
   )
   use <- bool.guard(string.contains(body, "\u{0}"), Error(NotText))
+  use wanted <- result.try(
+    wanted(hook.only, body) |> result.replace_error(NotJson),
+  )
+  use <- bool.guard(!wanted, Ok(Ignored))
   use <- bool.guard(hook.waiting >= waiting_limit, Error(TooMany))
   store.add(event.trigger_id, slot(event_key), now, body)
   |> result.map_error(NotStored)
@@ -93,6 +109,34 @@ pub fn handle(
       False -> Repeated
     }
   })
+}
+
+/// Whether the trigger starts a run for this body. A body without the field is
+/// not one of the wanted events.
+fn wanted(only: Option(Only), body: String) -> Result(Bool, json.DecodeError) {
+  case only {
+    None -> Ok(True)
+    Some(Only(field:, values:)) -> {
+      use parsed <- result.map(json.parse(body, decode.dynamic))
+      case decode.run(parsed, decode.at(string.split(field, "."), scalar())) {
+        Ok(found) -> list.contains(values, found)
+        Error(_) -> False
+      }
+    }
+  }
+}
+
+/// A text as it is, a whole number or a truth value as JSON writes it.
+fn scalar() -> Decoder(String) {
+  decode.one_of(decode.string, [
+    decode.map(decode.int, int.to_string),
+    decode.map(decode.bool, fn(value) {
+      case value {
+        True -> "true"
+        False -> "false"
+      }
+    }),
+  ])
 }
 
 /// What makes the event one and the same, if it passes the check.

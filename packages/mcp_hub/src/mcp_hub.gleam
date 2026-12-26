@@ -30,6 +30,7 @@ import mcp_hub/read_document/handler as read
 import mcp_hub/rotation
 import mcp_hub/server_key
 import mcp_hub/server_sign_in
+import mcp_hub/store_keys
 import mcp_hub/vault
 import mcp_hub/verify_citations/handler as verify
 import pog
@@ -292,6 +293,8 @@ pub type CatalogRefusal {
   NotConnected(server: String)
   CatalogUnavailable
   CatalogBroken(detail: String)
+  /// The secret store of the company does not answer.
+  SecretStoreUnavailable
 }
 
 /// The catalog in the database of the hub. A new version is in use at once or
@@ -521,6 +524,9 @@ pub type Web =
 /// known.
 pub const server_sign_in = server_sign_in.operations
 
+/// Keys that stay in the secret store of the company.
+pub const store_keys = store_keys.operations
+
 /// A change of the secret of the vault.
 pub const rotation = rotation.operations
 
@@ -572,6 +578,7 @@ pub fn key_for_gateway(
     Ok(key) -> Ok(key)
     Error(server_key.NotConnected(server:)) -> Error(NotConnected(server:))
     Error(server_key.Store(error)) -> Error(catalog_error(error))
+    Error(server_key.SecretStoreAway(_)) -> Error(SecretStoreUnavailable)
   }
 }
 

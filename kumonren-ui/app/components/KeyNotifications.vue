@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { Outcome } from '~/utils/outcome'
 
-/** Where the program of one key hears that a turn has ended or waits. */
-const props = defineProps<{ keyId: string; name: string }>()
+/**
+ * Where a program hears that a turn has ended or waits: the program of one key, or without
+ * `keyId` the one that the person names for all of their own conversations.
+ */
+const props = defineProps<{ keyId?: string; name: string }>()
 
 const api = useHub()
-const path = { path: { id: props.keyId } }
+const path = { path: { id: props.keyId ?? '' } }
 
 /** The address that is stored. Undefined until the hub has answered. */
 const stored = ref<{ url: string | null; failing_since: string | null }>()
@@ -15,7 +18,11 @@ const problem = ref('')
 const busy = ref(false)
 
 async function load() {
-  const read = await outcome(api.GET('/api/v1/keys/{id}/notifications', { params: path }))
+  const read = await outcome(
+    props.keyId
+      ? api.GET('/api/v1/keys/{id}/notifications', { params: path })
+      : api.GET('/api/v1/notifications'),
+  )
   if (read.ok) stored.value = read.data
   else problem.value = problemText(read)
 }
@@ -34,13 +41,23 @@ async function change<T>(send: Promise<Outcome<T>>): Promise<T | undefined> {
 async function save() {
   const body = { url: url.value.trim() }
   const made = await change(
-    outcome(api.PUT('/api/v1/keys/{id}/notifications', { params: path, body })),
+    outcome(
+      props.keyId
+        ? api.PUT('/api/v1/keys/{id}/notifications', { params: path, body })
+        : api.PUT('/api/v1/notifications', { body }),
+    ),
   )
   if (made) secret.value = made.secret
 }
 
 function switchOff() {
-  return change(outcome(api.DELETE('/api/v1/keys/{id}/notifications', { params: path })))
+  return change(
+    outcome(
+      props.keyId
+        ? api.DELETE('/api/v1/keys/{id}/notifications', { params: path })
+        : api.DELETE('/api/v1/notifications'),
+    ),
+  )
 }
 
 onMounted(async () => {
@@ -51,9 +68,14 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-2">
-    <p class="text-sm">
+    <p v-if="keyId" class="text-sm">
       Kumonren posts a short message there when a turn of this key ends or waits for a person. It
       holds ids and no text: the program reads the rest with its key.
+    </p>
+    <p v-else class="text-sm">
+      Kumonren posts a short message there when the agent finishes, fails or stops in any
+      conversation of yours, or waits for you. It holds ids and the name of the conversation, and no
+      text of a message.
     </p>
     <ErrorNote v-if="problem" :text="problem" />
     <p v-if="stored?.failing_since" role="status">

@@ -140,6 +140,9 @@ pub fn routes() -> List(Route) {
     Route(Delete, ["mattermost"], Answer(account_api.unlink)),
     Route(Get, ["instructions"], Answer(instructions_api.read)),
     Route(Put, ["instructions"], Answer(instructions_api.write)),
+    Route(Get, ["notifications"], Answer(webhook_api.read_own)),
+    Route(Put, ["notifications"], Answer(webhook_api.turn_on_own)),
+    Route(Delete, ["notifications"], Answer(webhook_api.turn_off_own)),
     Route(Get, ["background"], Answer(account_api.background)),
     Route(Put, ["background"], Answer(account_api.put_background)),
     Route(Get, ["keys"], Answer(keys_api.index)),
@@ -301,11 +304,9 @@ pub fn mist_handler(
   context: Context,
 ) -> fn(HttpRequest(mist.Connection)) -> HttpResponse(mist.ResponseData) {
   fn(request) {
-    let path = http_request.path_segments(request)
-    case path, stream(path) {
-      ["v1", ..path], _ -> openai_api.handle(request, context, path)
-      _, Some(#(run, values)) -> run(request, context, values)
-      _, None -> wisp_handler(request)
+    case stream(http_request.path_segments(request)) {
+      Some(#(run, values)) -> run(request, context, values)
+      None -> openai_api.serve(request, context, wisp_handler)
     }
   }
 }

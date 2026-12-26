@@ -148,6 +148,8 @@ const texts: Record<string, string> = {
   invalid_header: 'A header name has letters, digits, hyphens and underscores.',
   invalid_prompt: 'Write what the agent should do, in at most 16000 characters.',
   invalid_script: 'A script has at most 4000 characters.',
+  invalid_filter:
+    'The filter needs a field, such as object.action, and from 1 to 20 values of up to 100 characters.',
   unknown_memory: 'There is no such record any more, or it is not for you.',
   memory_search_off: 'Search is switched off on this hub.',
   memory_index_not_ready: 'The search index is being built. Try again later.',

@@ -27,12 +27,12 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | HTTP API, also OpenAI-shaped, with event stream and idempotent retries | yes | partial | yes |  |
 | Personal and service API keys, request limits | yes | partial | yes |  |
 | Kumonren offered as an MCP server | yes | no | yes |  |
-| Outbound signed webhooks | yes | no | partial | none |
+| Outbound signed webhooks | yes | no | yes |  |
 
 - Voice messages, spoken answers and images: competitors not compared.
 - Omnara cannot rename a conversation. Removing one hides it in Omnara and Kumonren.
 - Kumonren's phone tests do not cover the settings pages. Nobody can cancel or reorder a waiting message, and a conversation keeps its first model.
-- Chat channels are direct only. Webhooks cover only API-key conversations and the team board.
+- Chat channels are direct only.
 
 ## Agent loop, models, tools
 
@@ -57,10 +57,11 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Approval rules per tool, with named or automatic approvers | partial | yes | partial | none |
 | Work with code in GitLab | no | no | yes |  |
 | Work with code on GitHub | yes | yes | yes |  |
-| A pull request event starts a review | yes | no | partial | none |
+| A pull request event starts a review | yes | no | yes |  |
 
+- Kumonren sizes sent history by provider tokens.
 - OCE's script calls and tools on demand come from the bundled runtime; its MCP calls use the agent's account.
-- Kumonren: no named approvers; a pull request starts an agent only as a plain signed webhook.
+- Kumonren: no named approvers.
 
 ## Agents, teams, work
 
@@ -98,7 +99,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
-| External secret store | no | yes | no | none |
+| External secret store | no | yes | partial | #454 |
 | Rotation of the sealing secret | partial | partial | yes |  |
 
 - Omnara's Docker pools are for demos and it has no Kubernetes provider, but it offers [cloud sandboxes](#not-taken). OCE's Compose driver rejects new agents' authentication.
@@ -114,9 +115,9 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Who may enter, admin page | yes | yes | yes |  |
 | Directory provisioning (SCIM, groups) | no | yes | yes |  |
 | Teams and roles | yes | yes | yes |  |
-| Spend limits per person and team | partial | no | partial | none |
+| Spend limits per person and team | partial | no | yes |  |
 | Spend and limits in web and API | yes | partial | yes |  |
-| Cost estimates and usage over time | yes | partial | no | none |
+| Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
 | Agent runtime logs and diagnostics in the web | partial | yes | no | none |
@@ -131,7 +132,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Measured load of a large company | no | no | no | #217 t_bc079ba4 |
 | User and operator guide | yes | yes | yes |  |
 
-- Omnara budgets reset daily to monthly but are not per person. Kumonren's limits never reset.
+- Omnara budgets reset daily to monthly but are not per person. Kumonren's installation budget never resets.
 
 ## ADR-0047 rows
 
@@ -143,7 +144,7 @@ All eight hold; row 6 for MCP results only.
 - github.com with its sign-in; GitLab, Airflow, Jira, Confluence outside CI.
 - Entra ID, Okta, Google: sign-in and SCIM.
 - Model key failover, voice and images, trace collector, large import.
-- Templates and schedules with a real model; Claude Code or Codex as MCP clients; a real editor over ACP.
+- Templates and schedules with a real model; Claude Code or Codex as MCP clients.
 
 ## Other open work towards the goal
 

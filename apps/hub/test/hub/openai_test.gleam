@@ -1,4 +1,4 @@
-//// The API that clients of OpenAI speak (ADR-0114), through a real server.
+//// The API that clients of OpenAI speak (ADR-0117), through a real server.
 
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}

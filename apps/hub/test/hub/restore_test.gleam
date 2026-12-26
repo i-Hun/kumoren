@@ -166,7 +166,7 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
   let key = key_support.key(context, people.local_user.id)
   let hooks = webhook_support.settings("hooks.example.com")
   let assert Ok(_) =
-    webhooks.turn_on(db, hooks, key_id: key.id, url: webhook_support.url)
+    webhooks.turn_on(db, hooks, owner: key.id, url: webhook_support.url)
 
   // Since the backup: Ann left the team and Bob was disabled.
   let newer =
@@ -187,7 +187,7 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
     == [#("person.disabled", audit.Installation, None, audit.Done)]
 
   assert api_keys.admit(db, secret: key.secret) == Error(api_keys.KeyRevoked)
-  assert webhooks.address(db, key_id: key.id) == Ok(None)
+  assert webhooks.address(db, owner: key.id) == Ok(None)
   assert people.resume_session(persons, None, cookie:, unattended: False)
     == Error(people.NotSignedIn)
   assert people.is_active(persons, person_id: ann) == Ok(False)

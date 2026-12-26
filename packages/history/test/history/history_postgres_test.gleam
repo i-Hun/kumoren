@@ -197,6 +197,7 @@ pub fn the_copy_shrinks_and_the_history_stays_test() -> Nil {
       full_tokens: 1500,
       result_bytes: 300,
       image_tokens: 0,
+      density: None,
     )
   }
   let assert Ok(before) = history.read_history(store, turn_id:)

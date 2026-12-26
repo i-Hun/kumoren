@@ -17,7 +17,7 @@ pub type Route {
   Scim(path: List(String))
   /// Kumonren as an MCP server, for assistants outside it (ADR-0085).
   Mcp
-  /// The API that clients of OpenAI speak (ADR-0114). Mist serves it, before
+  /// The API that clients of OpenAI speak (ADR-0117). Mist serves it, before
   /// the router.
   OpenAi(path: List(String))
   /// Where another program sends an event to a trigger (ADR-0094).

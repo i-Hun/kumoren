@@ -1,12 +1,15 @@
-//// Tells the program of a key what became of its turns, and the programs of the
-//// keys of a team how the cards of its board went, in the transaction of the
-//// change. A turn in a conversation of a person tells nobody.
+//// Tells the program of a key what became of its turns, the address of a person
+//// what became of the turns of their conversations, and the programs of the keys
+//// of a team how the cards of its board went, in the transaction of the change.
 
 import api_keys
+import delegation
+import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import people
 import pog
 import rights
 import sessions
@@ -81,7 +84,19 @@ fn no_keys(trouble: api_keys.Trouble) -> Failure {
   }
 }
 
+/// The key of the conversation first, then its owner: two turns that end at once
+/// lock the two addresses in one order.
 fn tell(
+  tx: pog.Connection,
+  session_id: String,
+  turn_id: String,
+  state: webhooks.State,
+) -> Result(Nil, Failure) {
+  use Nil <- result.try(tell_key(tx, session_id, turn_id, state))
+  tell_owner(tx, session_id, turn_id, state)
+}
+
+fn tell_key(
   tx: pog.Connection,
   session_id: String,
   turn_id: String,
@@ -93,19 +108,63 @@ fn tell(
   case payer {
     None -> Ok(Nil)
     Some(api_keys.Payer(key_id:, ..)) -> {
-      use name <- result.try(
-        rights.session_name(tx, session_id:)
-        |> result.map_error(fn(refusal) {
-          case refusal == rights.TryAgain {
-            True -> storage.Unavailable
-            False -> storage.Defect(string.inspect(refusal))
-          }
-        }),
-      )
-      // The local user names a session by its id, and `rights` does not know it.
-      let name = option.unwrap(name, session_id)
+      use name <- result.try(name_of(tx, session_id))
       let conversation = api_keys.own_name(key_id, name)
-      webhooks.add(tx, key_id:, turn_id:, conversation:, state:)
+      webhooks.add(
+        tx,
+        owner: key_id,
+        turn_id:,
+        conversation:,
+        team: None,
+        state:,
+      )
     }
+  }
+}
+
+/// The person hears only of what they may still open: the conversation with the
+/// agent of a team that they have left is closed to them. A part that a turn
+/// split off is no conversation of theirs: the turn of the lead tells them.
+fn tell_owner(
+  tx: pog.Connection,
+  session_id: String,
+  turn_id: String,
+  state: webhooks.State,
+) -> Result(Nil, Failure) {
+  use right <- result.try(
+    rights.session_right(
+      rights.in_transaction(tx),
+      session_id:,
+      otherwise: people.local_user.id,
+    )
+    |> result.map_error(no_rights),
+  )
+  let owner = webhooks.person_owner(right.person)
+  use address <- result.try(webhooks.address(tx, owner:))
+  use <- bool.guard(address == None, Ok(Nil))
+  let open = case right.team {
+    Some(team) -> list.contains(right.scopes, team)
+    None -> True
+  }
+  use <- bool.guard(!open, Ok(Nil))
+  use split <- result.try(delegation.of_part(tx, session_id))
+  use <- bool.guard(split != None, Ok(Nil))
+  use conversation <- result.try(name_of(tx, session_id))
+  let team = option.map(right.team, string.replace(_, "team/", ""))
+  webhooks.add(tx, owner:, turn_id:, conversation:, team:, state:)
+}
+
+/// The name that the owner knows the conversation by. The local user names a
+/// session by its id, and `rights` does not know it.
+fn name_of(tx: pog.Connection, session_id: String) -> Result(String, Failure) {
+  rights.session_name(tx, session_id:)
+  |> result.map(option.unwrap(_, session_id))
+  |> result.map_error(no_rights)
+}
+
+fn no_rights(refusal: rights.Refusal) -> Failure {
+  case refusal == rights.TryAgain {
+    True -> storage.Unavailable
+    False -> storage.Defect(string.inspect(refusal))
   }
 }

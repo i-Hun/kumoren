@@ -92,5 +92,6 @@ fn secret_not_read(refusal: server_key.Refusal) -> Refusal {
   case refusal {
     server_key.Store(error) -> Store(error)
     server_key.NotConnected(_) -> NotYours
+    server_key.SecretStoreAway(_) -> Store(ports.StoreUnavailable)
   }
 }

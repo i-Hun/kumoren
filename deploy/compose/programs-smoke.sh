@@ -1,5 +1,5 @@
 #!/bin/bash
-# The OpenAI API and the agent of an editor (ADR-0114) against the personal
+# The OpenAI API and the agent of an editor (ADR-0117) against the personal
 # agent, a real engine and a real approval. agent-smoke.sh calls it while the
 # personal agent is served.
 set -euo pipefail

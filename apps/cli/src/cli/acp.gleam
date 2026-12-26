@@ -1,5 +1,5 @@
 //// The client as an agent of an editor, over the Agent Client Protocol on
-//// standard input and output (ADR-0114). One process reads the editor, one
+//// standard input and output (ADR-0117). One process reads the editor, one
 //// runs each prompt, and only this one writes.
 
 import cli/acp_turn

@@ -180,7 +180,7 @@ pub fn revoke(
       Some(api_keys.RevokedBefore) -> Ok(wisp.no_content())
       Some(api_keys.RevokedNow) -> {
         use Nil <- result.try(
-          webhooks.turn_off(tx, key_id: id)
+          webhooks.turn_off(tx, owner: id)
           |> result.map_error(key_answers.not_stored),
         )
         key_answers.action(person, id, "key.revoked")

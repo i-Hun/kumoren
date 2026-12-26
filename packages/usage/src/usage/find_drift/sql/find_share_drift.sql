@@ -1,6 +1,7 @@
 -- Shares whose total is not what their reservations count: a settled one its
 -- cost, or its maximum when no charge explains it; a sent or a reserved one its
--- maximum; a released one nothing. A missing total is zero.
+-- maximum; a released one nothing. A missing total is zero. Each reservation
+-- counts in its period, its day and its month.
 select
   d.account,
   d.period,
@@ -16,7 +17,7 @@ from (
   full join (
     select
       s.account,
-      r.period,
+      usage.window_key(w.kind, r.period, r.created_at) as period,
       sum(
         case
           when r.state = 'settled' then coalesce(c.cost_micro, r.maximum_micro)
@@ -26,8 +27,9 @@ from (
       ) as counted_micro
     from usage.share s
     join usage.reservation r on r.request_id = s.request_id
+    cross join (values ('all'), ('day'), ('month')) as w (kind)
     left join usage.charge c on c.request_id = r.request_id
-    group by s.account, r.period
+    group by 1, 2
   ) h on h.account = t.account and h.period = t.period
 ) d
 where d.used_micro <> d.counted_micro

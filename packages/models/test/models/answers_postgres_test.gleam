@@ -35,6 +35,8 @@ fn answer(output: String) -> ports.SavedAnswer {
     input_tokens: 5,
     output_tokens: 7,
     cache: domain.no_cache,
+    input_bytes: 0,
+    route: "model-a",
   )
 }
 
@@ -68,6 +70,30 @@ pub fn saved_answers_are_found_by_request_id_test() -> Nil {
   assert store.save(id, answer("hi")) == Ok(Nil)
   assert store.find(id) == Ok(Some(answer("hi")))
   assert store.find(fresh("r")) == Ok(None)
+}
+
+pub fn last_input_finds_a_retry_by_route_not_provider_model_test() -> Nil {
+  use db <- with_db
+  let store = models.postgres(db)
+  let id = fresh("r")
+  let retry = ports.SavedAnswer(..answer("hi"), route: "chat", input_bytes: 42)
+  assert store.save(id <> "/2", retry) == Ok(Nil)
+  assert models.last_input(db, id, "chat") == Ok(Some(#(5, 42)))
+  assert models.last_input(db, id, "model-a") == Ok(None)
+}
+
+pub fn last_input_uses_the_newest_measured_answer_of_the_route_test() -> Nil {
+  use db <- with_db
+  let store = models.postgres(db)
+  let id = fresh("r")
+  let first = ports.SavedAnswer(..answer("first"), input_bytes: 40)
+  let latest = ports.SavedAnswer(..first, input_tokens: 8, input_bytes: 64)
+  let other = ports.SavedAnswer(..first, route: "model-b")
+  assert store.save(id <> "/2", first) == Ok(Nil)
+  assert store.save(id, latest) == Ok(Nil)
+  assert store.save(id <> "/3", other) == Ok(Nil)
+  assert store.save(id <> "/4", answer("unmeasured")) == Ok(Nil)
+  assert models.last_input(db, id, "model-a") == Ok(Some(#(8, 64)))
 }
 
 /// An answer never changes: a second write under the same request id fails.

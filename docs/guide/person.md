@@ -67,23 +67,26 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model or day, and saves it as CSV. A lead sees their team too. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 
 **Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits. The page shows the past starts, pauses and removes. For events it shows the address and the secret for the program once. Your own agent can also schedule when you ask it.
 
+**A review of every pull request.** Connect your account of the forge in **Your accounts**, allow **Work while you are away**, and make a trigger on an event that says what to review and to answer in the pull request. Under **Only when this field** name the field and the values that should start it:
+
+| Forge | Check | Field, values | In the forge |
+|---|---|---|---|
+| GitHub | HMAC in `x-hub-signature-256` | `action`: `opened, reopened, synchronize` | Webhook for pull requests, `application/json`, the secret |
+| GitLab | Secret in `x-gitlab-token` | `object_attributes.action`: `open, reopen, update` | Webhook for merge requests, the secret token |
+
 ## Action log
 
 **Action log** (`/app/audit`) says who did what, the newest first. An administrator reads all of it, a lead of a team what is of their team, from the page of the team. Choose a person, an action or days, and **Download** takes what you chose as a file. It holds no secret and no text of a message, and reading it is written into it too.
-
-## Programs and editors
-
-- **A program that speaks the OpenAI API:** give it `<hub>/v1` as base URL and a key from `/app/keys` as API key. Each request runs your agent. Without the header `x-kumonren-conversation` it opens a new conversation; with it, the conversation goes on. The program cannot approve or answer: the reply says so, and you do it here.
-- **A code editor with the Agent Client Protocol:** run `kumonren login URL` once, then set the agent command to `kumonren acp` (`--model NAME` when there are several models). Approvals show in the editor. A question is answered by your next message. The agent works in its sandbox, not in your folder: attach the files it needs.
 
 ## Elsewhere
 
 - **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. WhatsApp lets the bot write only within 24 hours of your last message: what comes later waits until you write.
 - **Work while you are away** (`/app/background`) lets agents finish what you asked for after your browser is closed.
-- **Keys for programs** (`/app/keys`) let your scripts ask your agent.
+- **Keys for programs** (`/app/keys`) let your scripts ask your agent, also as an OpenAI API at `<hub>/v1`. The same page takes an address that hears when work in any of your conversations ends or waits for you.
+- **A code editor** (Agent Client Protocol): `kumonren login URL`, then the command `kumonren acp`.

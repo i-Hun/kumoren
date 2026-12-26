@@ -198,7 +198,7 @@ pub fn a_program_of_somebody_else_hears_the_name_that_it_gave_test() -> Nil {
     webhooks.turn_on(
       context.db,
       settings,
-      key_id: key.id,
+      owner: key.id,
       url: webhook_support.url,
     )
   let turn = key_support.asked(context, key, "orders")
@@ -264,7 +264,7 @@ pub fn a_key_that_is_revoked_meanwhile_gets_no_address_test() -> Nil {
     use tx <- storage.transaction(other, on_failure: fn(_) { Nil })
     let assert Ok(Some(api_keys.RevokedNow)) =
       api_keys.revoke(tx, key_id: key.id)
-    let assert Ok(Nil) = webhooks.turn_off(tx, key_id: key.id)
+    let assert Ok(Nil) = webhooks.turn_off(tx, owner: key.id)
     process.spawn(fn() { process.send(done, support.send(context, request)) })
     assert process.receive(done, within: 500) == Error(Nil)
     Ok(Nil)
@@ -272,7 +272,7 @@ pub fn a_key_that_is_revoked_meanwhile_gets_no_address_test() -> Nil {
   assert revoked == Ok(Nil)
   assert process.receive(done, within: 5000)
     == Ok(key_support.problem("unknown_key", 404))
-  assert webhooks.address(context.db, key_id: key.id) == Ok(None)
+  assert webhooks.address(context.db, owner: key.id) == Ok(None)
 }
 
 /// A redirect would lead to a host that nobody listed.

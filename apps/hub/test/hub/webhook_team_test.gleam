@@ -60,7 +60,7 @@ fn listen(context: Context, key: api_keys.Created) -> Nil {
     webhooks.turn_on(
       context.db,
       settings,
-      key_id: key.id,
+      owner: key.id,
       url: webhook_support.url,
     )
   Nil
@@ -103,5 +103,5 @@ pub fn the_keys_of_a_disabled_person_lose_their_address_test() -> Nil {
   let key = key_support.key(context, ann)
   listen(context, key)
   let assert Ok(_) = operator.run(context.db, operator.Disable(ann))
-  assert webhooks.address(context.db, key_id: key.id) == Ok(None)
+  assert webhooks.address(context.db, owner: key.id) == Ok(None)
 }

@@ -225,6 +225,26 @@ describe('schedules and events', () => {
     expect(changes()[0]!.body).toMatchObject({ event: { check: 'standard' } })
   })
 
+  it('narrows the events to the values of one field', async () => {
+    const { changes } = await hub([report], {
+      'POST /api/v1/triggers': [json({ id: 't9', path: '/hooks/t9', secret: 'shown-once' })],
+    })
+    const page = await open()
+    await fill(page)
+    await choose(page, 'event')
+    await page.get('input[placeholder="action"]').setValue(' action ')
+    const create = () => page.findAll('button').find((button) => button.text() === 'Create')!
+    // A field without values is half a filter.
+    await flushPromises()
+    expect(create().attributes('disabled')).toBeDefined()
+    await page.get('input[placeholder="opened, synchronize"]').setValue('opened, synchronize,')
+    await submit(page)
+    await vi.waitFor(() => expect(changes()).toHaveLength(1))
+    expect(changes()[0]!.body).toMatchObject({
+      event: { only: { field: 'action', values: ['opened', 'synchronize'] } },
+    })
+  })
+
   it('offers the conversations of the chosen agent', async () => {
     const { changes } = await hub([report], {
       'POST /api/v1/triggers': [json({ id: 't9' })],

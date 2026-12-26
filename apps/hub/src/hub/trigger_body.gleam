@@ -60,12 +60,23 @@ pub type NoPlan {
 fn event_decoder() -> Decoder(Event) {
   use check <- decode.field("check", decode.string)
   use header <- decode.optional_field("header", "", decode.string)
-  decode.success(Event(check:, header: string.lowercase(header)))
+  use only <- decode.optional_field(
+    "only",
+    None,
+    decode.optional(only_decoder()),
+  )
+  decode.success(Event(check:, header: string.lowercase(header), only:))
+}
+
+fn only_decoder() -> Decoder(triggers.Only) {
+  use field <- decode.field("field", decode.string)
+  use values <- decode.field("values", decode.list(decode.string))
+  decode.success(triggers.only(field, values))
 }
 
 /// What the body says about the events of another program.
 pub type Event {
-  Event(check: String, header: String)
+  Event(check: String, header: String, only: Option(triggers.Only))
 }
 
 /// One time, an expression with its zone, or events.
@@ -92,12 +103,13 @@ fn event_plan(
     option.is_some(at) || option.is_some(cron) || option.is_some(zone),
     Error(NoPlan("invalid_event")),
   )
-  case event.check, event.header {
-    "standard", "" -> Ok(triggers.event(triggers.standard))
-    "signed", header -> Ok(triggers.event(triggers.signed(header)))
-    "token", header -> Ok(triggers.event(triggers.token(header)))
+  use check <- result.map(case event.check, event.header {
+    "standard", "" -> Ok(triggers.standard)
+    "signed", header -> Ok(triggers.signed(header))
+    "token", header -> Ok(triggers.token(header))
     _, _ -> Error(NoPlan("invalid_event"))
-  }
+  })
+  triggers.event(check, event.only)
 }
 
 fn time_plan(

@@ -103,6 +103,16 @@ FORGE_STEPS = [
 FORGE_END = "3 calls, 0 of them with an error, 0 with an unknown outcome. The answers are in changed.jsonl"
 
 
+# A review of a pull request that an event of the forge started.
+REVIEW = "The total leaves out the last price."
+REVIEW_STEPS = [
+    ("", "find_tools", {"text": "add a comment to a GitHub pull request"}),
+    ("forge/add_issue_comment", "call_tool", {"tool": "forge/add_issue_comment", "arguments": {
+        **FORGE, "issue_number": 7, "body": REVIEW}}),
+]
+REVIEW_END = "issuecomment-1"
+
+
 def script(question, steps=STEPS, end=END, answer="The fix is in !7."):
     """Each call is made after the one before it and not again."""
     stubs = []

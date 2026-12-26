@@ -325,17 +325,21 @@ pub fn whoever_is_shut_out_starts_nothing_with_a_key_of_theirs_test() -> Nil {
   use context, admin, _ <- with_company
   let #(_, _, zoe) = api_session_support.company(context, "Zoe")
   let key = key_support.key(context, zoe)
-  let assert Ok(_) =
-    webhooks.turn_on(
-      context.db,
-      webhook_support.settings("hooks.example.com"),
-      key_id: key.id,
-      url: webhook_support.url,
-    )
+  let own = webhooks.person_owner(zoe)
+  list.each([key.id, own], fn(owner) {
+    let assert Ok(_) =
+      webhooks.turn_on(
+        context.db,
+        webhook_support.settings("hooks.example.com"),
+        owner:,
+        url: webhook_support.url,
+      )
+  })
   assert key_support.say(context, key, "orders", "r-1").0 == 202
   let ended = key_support.problem("key_revoked", 401)
   assert decide(context, admin, zoe, False).0 == 200
-  assert webhooks.address(context.db, key_id: key.id) == Ok(None)
+  assert webhooks.address(context.db, owner: key.id) == Ok(None)
+  assert webhooks.address(context.db, owner: own) == Ok(None)
   assert key_support.say(context, key, "later", "r-2") == ended
   assert result.is_error(context.conversations.find(
     zoe,
