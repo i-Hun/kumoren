@@ -551,14 +551,49 @@
       "post": {"summary": "Create a team. Only an administrator may; anybody else gets the answer of a team that does not exist.", "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["team"], "properties": {"team": {"type": "string"}}, "additionalProperties": false}}}}, "responses": {"201": {"description": "Created.", "content": {"application/json": {"schema": {"type": "object", "required": ["team"], "properties": {"team": {"type": "string"}}, "additionalProperties": false}}}}, "400": {"$ref": "#/components/responses/BadRequest"}, "413": {"$ref": "#/components/responses/TooLarge"}, "415": {"$ref": "#/components/responses/UnsupportedType"}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "409": {"description": "team_exists", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["team_exists"]}}, "additionalProperties": false}}}}, "422": {"description": "invalid_body, invalid, person_not_active", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid", "person_not_active"]}, "field": {"type": "string"}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}}
     },
     "/api/v1/sandbox-hosts": {
-      "get": {"summary": "The hosts that sandboxes of teams without a list of their own may reach, for an administrator.", "responses": {"200": {"description": "The list.", "content": {"application/json": {"schema": {"type": "object", "required": ["hosts", "may_change"], "properties": {"hosts": {"type": ["array", "null"], "items": {"type": "string"}, "description": "null without a list of its own."}, "may_change": {"type": "boolean", "description": "Whether the person is an administrator."}}, "additionalProperties": false}}}}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
+      "get": {"summary": "The company host list and installation-wide sandbox activity, for an administrator.", "responses": {"200": {"description": "The list and runtime diagnostics.", "content": {"application/json": {"schema": {"type": "object", "required": ["hosts", "may_change", "runtime"], "properties": {"hosts": {"type": ["array", "null"], "items": {"type": "string"}, "description": "null without a list of its own."}, "may_change": {"type": "boolean", "description": "Whether the person is an administrator."}, "runtime": {"$ref": "#/components/schemas/SandboxRuntime"}}, "additionalProperties": false}}}}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
+      "post": {
+        "summary": "Add a refused destination to the existing company list. Only an administrator may. Launcher and agent limits still hold.",
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AllowSandboxHost"}}}},
+        "responses": {
+          "204": {"description": "The list includes the host."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"$ref": "#/components/responses/HostListHidden"},
+          "409": {"$ref": "#/components/responses/HostListConflict"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"$ref": "#/components/responses/InvalidHostReport"},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      },
       "put": {"summary": "Set the company list. An empty array allows no host. The operator's ceiling still holds.", "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["hosts"], "properties": {"hosts": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}}}}, "responses": {"204": {"description": "Stored."}, "400": {"$ref": "#/components/responses/BadRequest"}, "413": {"$ref": "#/components/responses/TooLarge"}, "415": {"$ref": "#/components/responses/UnsupportedType"}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "422": {"description": "invalid_body, invalid", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid"]}, "field": {"type": "string"}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
       "delete": {"summary": "Remove the company list: all that the operator allows.", "responses": {"204": {"description": "No list now."}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}}
     },
     "/api/v1/teams/{team}/sandbox-hosts": {
-      "get": {"summary": "The hosts that sandboxes of the team may reach, for whoever manages it.", "parameters": [{"$ref": "#/components/parameters/Team"}], "responses": {"200": {"description": "The list.", "content": {"application/json": {"schema": {"type": "object", "required": ["hosts", "may_change"], "properties": {"hosts": {"type": ["array", "null"], "items": {"type": "string"}, "description": "null without a list of its own."}, "may_change": {"type": "boolean", "description": "Whether the person is an administrator."}}, "additionalProperties": false}}}}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
-      "put": {"summary": "Set the list of the team, which replaces the company list. Only an administrator may; anybody else gets the answer of a team that does not exist.", "parameters": [{"$ref": "#/components/parameters/Team"}], "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["hosts"], "properties": {"hosts": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}}}}, "responses": {"204": {"description": "Stored."}, "400": {"$ref": "#/components/responses/BadRequest"}, "413": {"$ref": "#/components/responses/TooLarge"}, "415": {"$ref": "#/components/responses/UnsupportedType"}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "422": {"description": "invalid_body, invalid", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid"]}, "field": {"type": "string"}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
-      "delete": {"summary": "Remove the list of the team: as for the company.", "parameters": [{"$ref": "#/components/parameters/Team"}], "responses": {"204": {"description": "No list now."}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}}
+      "post": {
+        "summary": "Add a refused destination to this team's existing list, never creating an override. Only an administrator may. Launcher and agent limits still hold.",
+        "parameters": [{"$ref": "#/components/parameters/ManagedTeam"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AllowSandboxHost"}}}},
+        "responses": {
+          "204": {"description": "The list includes the host."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"$ref": "#/components/responses/HostListHidden"},
+          "409": {"$ref": "#/components/responses/HostListConflict"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"$ref": "#/components/responses/InvalidHostReport"},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      },
+      "get": {"summary": "The hosts that sandboxes of the team may reach, for whoever manages it.", "parameters": [{"$ref": "#/components/parameters/ManagedTeam"}], "responses": {"200": {"description": "The list.", "content": {"application/json": {"schema": {"type": "object", "required": ["hosts", "may_change"], "properties": {"hosts": {"type": ["array", "null"], "items": {"type": "string"}, "description": "null without a list of its own."}, "may_change": {"type": "boolean", "description": "Whether the person is an administrator."}}, "additionalProperties": false}}}}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
+      "put": {"summary": "Set the list of the team, which replaces the company list. Only an administrator may; anybody else gets the answer of a team that does not exist.", "parameters": [{"$ref": "#/components/parameters/ManagedTeam"}], "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["hosts"], "properties": {"hosts": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}}}}, "responses": {"204": {"description": "Stored."}, "400": {"$ref": "#/components/responses/BadRequest"}, "413": {"$ref": "#/components/responses/TooLarge"}, "415": {"$ref": "#/components/responses/UnsupportedType"}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "422": {"description": "invalid_body, invalid", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid"]}, "field": {"type": "string"}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}},
+      "delete": {"summary": "Remove the list of the team: as for the company.", "parameters": [{"$ref": "#/components/parameters/ManagedTeam"}], "responses": {"204": {"description": "No list now."}, "403": {"$ref": "#/components/responses/InvalidFormKey"}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}}
     },
     "/api/v1/teams/{team}/members": {
       "get": {"summary": "The members of a team, the people who can be added and the history of its roles, for whoever manages it. The reading is recorded before the answer.", "parameters": [{"$ref": "#/components/parameters/Team"}], "responses": {"200": {"description": "The roles.", "content": {"application/json": {"schema": {"type": "object", "required": ["members", "candidates", "history"], "properties": {"members": {"type": "array", "items": {"type": "object", "required": ["id", "name", "role", "seen"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "role": {"type": "string", "enum": ["member", "lead"]}, "seen": {"type": "integer", "description": "Number of the last change of this person."}}, "additionalProperties": false}}, "candidates": {"type": "array", "items": {"type": "object", "required": ["id", "name", "seen"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "seen": {"type": "integer"}}, "additionalProperties": false}}, "history": {"type": "array", "items": {"type": "object", "required": ["at", "by", "member", "role"], "properties": {"at": {"type": "string", "description": "RFC 3339, UTC"}, "by": {"type": "string"}, "member": {"type": "string"}, "role": {"type": ["string", "null"], "enum": ["member", "lead", null]}}, "additionalProperties": false}}}, "additionalProperties": false}}}}, "404": {"description": "unknown_team", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}, "500": {"$ref": "#/components/responses/Failure"}, "503": {"$ref": "#/components/responses/Unavailable"}}}
@@ -733,7 +768,7 @@
       "get": {
         "summary": "The triggers of the person, the newest first: work that starts at a time, as them, without them.",
         "responses": {
-          "200": {"description": "The triggers.", "content": {"application/json": {"schema": {"type": "object", "required": ["works_while_away", "triggers"], "properties": {"works_while_away": {"type": "boolean", "description": "False: a run starts only while the person has a browser signed in, until they let Kumonren work while they are away."}, "triggers": {"type": "array", "items": {"type": "object", "required": ["id", "name", "prompt", "team", "conversation", "next_at", "paused", "script"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "prompt": {"type": "string"}, "team": {"type": ["string", "null"]}, "conversation": {"type": ["string", "null"]}, "next_at": {"type": ["string", "null"], "description": "Null when nothing is left to start."}, "paused": {"type": "boolean"}, "script": {"type": ["string", "null"]}, "cron": {"type": "string"}, "zone": {"type": "string"}, "event": {"type": "object", "required": ["check", "header", "path"], "properties": {"check": {"type": "string", "enum": ["standard", "signed", "token"]}, "header": {"type": "string"}, "path": {"type": "string"}, "only": {"$ref": "#/components/schemas/EventFilter"}}, "additionalProperties": false}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
+          "200": {"description": "The triggers.", "content": {"application/json": {"schema": {"type": "object", "required": ["works_while_away", "triggers"], "properties": {"works_while_away": {"type": "boolean", "description": "False: a run starts only while the person has a browser signed in, until they let Kumonren work while they are away."}, "triggers": {"type": "array", "items": {"type": "object", "required": ["id", "name", "prompt", "team", "conversation", "next_at", "paused", "script", "report"], "properties": {"report": {"type": "string", "enum": ["kept", "chat", "chat_if_news"], "description": "Where the result goes besides the conversation."}, "id": {"type": "string"}, "name": {"type": "string"}, "prompt": {"type": "string"}, "team": {"type": ["string", "null"]}, "conversation": {"type": ["string", "null"]}, "next_at": {"type": ["string", "null"], "description": "Null when nothing is left to start."}, "paused": {"type": "boolean"}, "script": {"type": ["string", "null"]}, "cron": {"type": "string"}, "zone": {"type": "string"}, "event": {"type": "object", "required": ["check", "header", "path"], "properties": {"check": {"type": "string", "enum": ["standard", "signed", "token"]}, "header": {"type": "string"}, "path": {"type": "string"}, "only": {"$ref": "#/components/schemas/EventFilter"}}, "additionalProperties": false}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "500": {"$ref": "#/components/responses/Failure"},
           "503": {"$ref": "#/components/responses/Unavailable"}
@@ -742,17 +777,17 @@
       "post": {
         "summary": "Make a trigger: once, each time a cron expression matches, or each time another program sends an event to POST /hooks/{id}. Each run is a message of the person, and their rights and budgets are asked again every time.",
         "parameters": [{"$ref": "#/components/parameters/FormKey"}],
-        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["name", "prompt"], "properties": {"name": {"type": "string", "description": "One line of up to 100 characters."}, "prompt": {"type": "string", "description": "The message of each run, up to 16000 characters."}, "team": {"type": ["string", "null"], "description": "Name of a team of the person, for its agent."}, "conversation": {"type": ["string", "null"], "description": "A conversation that is there and hears each run. Without it each run begins a new one."}, "script": {"type": ["string", "null"], "description": "A command of up to 4000 characters that runs in a sandbox before the model. The model is called only when it does not end with 0."}, "at": {"type": ["string", "null"], "description": "One time, RFC 3339. Give this, cron or event."}, "event": {"type": ["object", "null"], "required": ["check"], "properties": {"check": {"type": "string", "enum": ["standard", "signed", "token"], "description": "standard: the headers of Standard Webhooks. signed: the HMAC-SHA256 of the body in hex in the header, with or without sha256= before it. token: the secret itself in the header."}, "header": {"type": "string", "description": "For signed and token."}, "only": {"$ref": "#/components/schemas/EventFilter"}}, "description": "Events of another program, checked with the secret of the answer."}, "cron": {"type": ["string", "null"], "description": "Five fields of cron, or a word such as @daily. A day of the month and a day of the week that are both given must both match."}, "zone": {"type": ["string", "null"], "description": "The IANA zone of the clock of cron, such as Europe/Berlin."}}}}}},
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["name", "prompt"], "properties": {"name": {"type": "string", "description": "One line of up to 100 characters."}, "prompt": {"type": "string", "description": "The message of each run, up to 16000 characters."}, "team": {"type": ["string", "null"], "description": "Name of a team of the person, for its agent."}, "conversation": {"type": ["string", "null"], "description": "A conversation that is there and hears each run. Without it each run begins a new one."}, "script": {"type": ["string", "null"], "description": "A command of up to 4000 characters that runs in a sandbox before the model. The model is called only when it does not end with 0."}, "at": {"type": ["string", "null"], "description": "One time, RFC 3339. Give this, cron or event."}, "event": {"type": ["object", "null"], "required": ["check"], "properties": {"check": {"type": "string", "enum": ["standard", "signed", "token"], "description": "standard: the headers of Standard Webhooks. signed: the HMAC-SHA256 of the body in hex in the header, with or without sha256= before it. token: the secret itself in the header."}, "header": {"type": "string", "description": "For signed and token."}, "only": {"$ref": "#/components/schemas/EventFilter"}}, "description": "Events of another program, checked with the secret of the answer."}, "cron": {"type": ["string", "null"], "description": "Five fields of cron, or a word such as @daily. A day of the month and a day of the week that are both given must both match."}, "zone": {"type": ["string", "null"], "description": "The IANA zone of the clock of cron, such as Europe/Berlin."}, "report": {"type": "string", "enum": ["kept", "chat", "chat_if_news"], "description": "kept, the default: the result stays in its conversation. chat: it also goes to the chat of the person. chat_if_news: it goes there unless the agent answers that there is nothing to report."}}}}}},
         "responses": {
           "200": {"description": "The trigger. For events also where to send them and the secret, which only this answer holds.", "content": {"application/json": {"schema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "path": {"type": "string"}, "secret": {"type": "string"}}, "additionalProperties": false}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/InvalidFormKey"},
           "404": {"description": "unknown_team, unknown_session", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team", "unknown_session"]}}, "additionalProperties": false}}}},
-          "409": {"description": "too_many_triggers, no_sandbox, events_off", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["too_many_triggers", "no_sandbox", "events_off"]}}, "additionalProperties": false}}}},
+          "409": {"description": "too_many_triggers, no_sandbox, events_off; for a report to the chat, no_chat or chat_not_linked", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["too_many_triggers", "no_sandbox", "events_off", "no_chat", "chat_not_linked"]}}, "additionalProperties": false}}}},
           "413": {"$ref": "#/components/responses/TooLarge"},
           "415": {"$ref": "#/components/responses/UnsupportedType"},
-          "422": {"description": "invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_name", "invalid_prompt", "invalid_time", "invalid_expression", "unknown_zone", "never_starts", "invalid_event", "invalid_header", "invalid_script", "invalid_filter"]}}, "additionalProperties": false}}}},
+          "422": {"description": "invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter, invalid_report", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_name", "invalid_prompt", "invalid_time", "invalid_expression", "unknown_zone", "never_starts", "invalid_event", "invalid_header", "invalid_script", "invalid_filter", "invalid_report"]}}, "additionalProperties": false}}}},
           "500": {"$ref": "#/components/responses/Failure"},
           "503": {"$ref": "#/components/responses/Unavailable"}
         }
@@ -796,7 +831,7 @@
         "summary": "The newest runs of a trigger, at most 100, of the last 30 days.",
         "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "The id of a trigger."}],
         "responses": {
-          "200": {"description": "The runs.", "content": {"application/json": {"schema": {"type": "object", "required": ["runs"], "properties": {"runs": {"type": "array", "items": {"type": "object", "required": ["planned_at", "state"], "properties": {"planned_at": {"type": "string"}, "state": {"type": "string", "enum": ["due", "sent", "refused"]}, "conversation": {"type": "string"}, "note": {"type": "string", "description": "Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted."}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
+          "200": {"description": "The runs.", "content": {"application/json": {"schema": {"type": "object", "required": ["runs"], "properties": {"runs": {"type": "array", "items": {"type": "object", "required": ["planned_at", "state"], "properties": {"planned_at": {"type": "string"}, "state": {"type": "string", "enum": ["due", "sent", "refused"]}, "conversation": {"type": "string"}, "note": {"type": "string", "description": "Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted."}, "delivery": {"type": "string", "enum": ["waiting", "delivered", "quiet", "failed"], "description": "The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report."}, "delivery_note": {"type": "string", "description": "Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked or joined_a_working_turn."}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "404": {"description": "unknown_trigger", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_trigger"]}}, "additionalProperties": false}}}},
           "500": {"$ref": "#/components/responses/Failure"},
@@ -1059,6 +1094,983 @@
           "422": {"description": "invalid_last_event_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_last_event_id"]}}, "additionalProperties": false}}}},
           "500": {"description": "internal", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["internal"]}}, "additionalProperties": false}}}},
           "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/wiki/settings": {
+      "get": {
+        "summary": "Which wikis are on: of the installation, the own one and those of the teams. No page is there while the installation or its wiki is off.",
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "installation",
+                    "personal",
+                    "teams"
+                  ],
+                  "properties": {
+                    "installation": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "may_change": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "personal": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "may_change": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "team",
+                          "enabled",
+                          "may_change"
+                        ],
+                        "properties": {
+                          "team": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "may_change": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "of",
+                  "enabled"
+                ],
+                "properties": {
+                  "of": {
+                    "type": "string",
+                    "enum": [
+                      "installation",
+                      "personal",
+                      "team"
+                    ]
+                  },
+                  "team": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Switched."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/wiki/pages": {
+      "get": {
+        "summary": "The own pages, or with team those of that team, by title; at most 200. With q only those that hold every word of it.",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "pages"
+                  ],
+                  "properties": {
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "team",
+                          "kind",
+                          "agent",
+                          "title",
+                          "version",
+                          "confirmed_at"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "team": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "project",
+                              "person"
+                            ]
+                          },
+                          "agent": {
+                            "type": "string",
+                            "description": "The written agent whose section of a personal wiki the page is in, empty for the pages of every agent."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "confirmed_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "wiki_off or unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "wiki_off",
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_q",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_q"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "A new page, own or with team one of that team. A team page is about a project and of every agent.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "title",
+                  "statements"
+                ],
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "project",
+                      "person"
+                    ]
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "statements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "description": "Where the statement is from; without it, the person who writes it."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "wiki_off or unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "wiki_off",
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "page_exists: the subject has a page, id names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "page_exists",
+                        "page_deleted"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body, invalid_title, invalid_statements, invalid_kind, invalid_agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body",
+                        "invalid_title",
+                        "invalid_statements",
+                        "invalid_kind",
+                        "invalid_agent"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/wiki/pages/{id}": {
+      "get": {
+        "summary": "One page with the sources of its statements and every version.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "team",
+                    "kind",
+                    "agent",
+                    "title",
+                    "version",
+                    "confirmed_at",
+                    "may_edit",
+                    "may_delete",
+                    "history"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "team": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "project",
+                        "person"
+                      ]
+                    },
+                    "agent": {
+                      "type": "string",
+                      "description": "The written agent whose section of a personal wiki the page is in, empty for the pages of every agent."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "confirmed_at": {
+                      "type": "string"
+                    },
+                    "may_edit": {
+                      "type": "boolean"
+                    },
+                    "may_delete": {
+                      "type": "boolean"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "author",
+                          "title",
+                          "written_at",
+                          "statements"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer"
+                          },
+                          "author": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "null for an automatic version."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "written_at": {
+                            "type": "string"
+                          },
+                          "statements": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "text",
+                                "source",
+                                "by_person"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "by_person": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "The newest version first."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "A new version. seen is the version that was read. What a person wrote or removed, no automatic writer changes. The content the page has already writes no version and confirms it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "seen",
+                  "title",
+                  "statements"
+                ],
+                "properties": {
+                  "seen": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "statements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "description": "Where the statement is from; without it, the person who writes it."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed: there is a newer version than the one seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "changed"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body, invalid_title, invalid_statements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body",
+                        "invalid_title",
+                        "invalid_statements"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an own page, or one of a team as its lead, with all versions. No automatic writer makes it again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
         }
       }
     },
@@ -1360,6 +2372,7 @@
     "parameters": {
       "Name": {"name": "name", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "description": "Name of the conversation."},
       "Team": {"name": "team", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z0-9-]{1,63}$"}, "description": "Name of a team of the person. Any other is answered 404 like an unknown conversation."},
+      "ManagedTeam": {"name": "team", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z0-9-]{1,63}$"}, "description": "Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404."},
       "TaskId": {"name": "task", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}},
       "MemoryId": {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}, "description": "Id of a memory record."},
       "KeyId": {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}, "description": "Id of a key, never its secret."},
@@ -1381,6 +2394,9 @@
       "BadRequest": {"description": "The body is not UTF-8 JSON.", "content": {"text/plain": {"schema": {"type": "string", "enum": ["Bad request: Invalid JSON", "Bad request: Invalid UTF-8"]}}}},
       "OtherModel": {"description": "other_model: the conversation already has a different model. Start a new conversation to use another one.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["other_model"]}}, "additionalProperties": false}}}},
       "Unauthorized": {"description": "unauthorized, key_expired, key_revoked, person_not_active, not_for_keys", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unauthorized", "key_expired", "key_revoked", "person_not_active", "not_for_keys"]}}, "additionalProperties": false}}}},
+      "HostListHidden": {"description": "Unknown team or not an administrator.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}},
+      "HostListConflict": {"description": "No explicit list or the event does not identify this denied host.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["host_list_conflict"]}}, "additionalProperties": false}}}},
+      "InvalidHostReport": {"description": "Invalid event or exact host name.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body"]}}, "additionalProperties": false}}}},
       "InvalidFormKey": {"description": "invalid_form_key", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_form_key"]}}, "additionalProperties": false}}}},
       "TooLarge": {"description": "The body is over 200000 bytes.", "content": {"text/plain": {"schema": {"type": "string", "enum": ["Content too large"]}}}},
       "UnsupportedType": {"description": "Content-Type is not application/json.", "content": {"text/plain": {"schema": {"type": "string", "enum": ["Unsupported media type"]}}}},
@@ -1388,6 +2404,34 @@
       "Unavailable": {"description": "try_again", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["try_again"]}}, "additionalProperties": false}}}}
     },
     "schemas": {
+      "AllowSandboxHost": {
+        "type": "object", "required": ["event", "host"], "additionalProperties": false,
+        "properties": {
+          "event": {"type": "integer", "description": "Id of the network_denied action."},
+          "host": {"type": "string", "description": "The exact destination shown for this event."}
+        }
+      },
+      "SandboxRuntime": {
+        "type": "object", "required": ["launcher", "images", "sizes", "events"], "additionalProperties": false,
+        "properties": {
+          "launcher": {"type": "boolean", "description": "Configured, not a health check."},
+          "images": {"type": "integer", "description": "Number of named images offered."},
+          "sizes": {"type": "integer", "description": "Number of named sizes offered."},
+          "events": {
+            "type": "array", "description": "Up to 50 recent installation events, newest first. A shared sandbox does not identify a team.",
+            "items": {
+              "type": "object", "required": ["id", "at", "code", "operation", "host"], "additionalProperties": false,
+              "properties": {
+                "id": {"type": "integer"},
+                "at": {"type": "string", "description": "Recorded at, RFC 3339 UTC."},
+                "code": {"type": "string", "enum": ["network_denied", "admitted", "admission_denied", "withdrawn", "withdrawal_denied", "finish_denied"]},
+                "operation": {"type": ["string", "null"], "enum": ["command", "start", "state", "stop", null]},
+                "host": {"type": ["string", "null"], "description": "Only an exact validated name from a network denial."}
+              }
+            }
+          }
+        }
+      },
       "Person": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string", "description": "As in the scope personal/<person>."}, "name": {"type": "string", "description": "For the screen only."}}, "additionalProperties": false},
       "PersonAccess": {"type": "object", "required": ["id", "name", "subject", "access", "administrator", "first_seen_at"], "properties": {"id": {"type": "string", "description": "As in the scope personal/<person>."}, "name": {"type": "string", "description": "For the screen only: people choose it."}, "subject": {"type": "string", "description": "Who they are at the provider."}, "access": {"type": "string", "enum": ["waiting", "admitted", "shut_out"], "description": "waiting: they asked to come in, and no administrator has answered."}, "administrator": {"type": "boolean"}, "first_seen_at": {"type": "string", "description": "RFC 3339: the first sign-in, so also when they asked to come in."}}, "additionalProperties": false},
       "AuditEntry": {"type": "object", "required": ["id", "at", "actor", "on_behalf_of", "action", "target", "outcome", "facts"], "properties": {"id": {"type": "integer"}, "at": {"type": "string", "description": "RFC 3339, UTC"}, "actor": {"type": "string", "description": "person/<id>, engine, installation or anonymous."}, "on_behalf_of": {"type": ["string", "null"], "description": "The id of a person."}, "action": {"type": "string"}, "target": {"type": "string", "description": "A code or an id."}, "outcome": {"type": "string", "enum": ["allowed", "denied", "done", "unconfirmed"]}, "facts": {"type": "object", "description": "Codes and numbers by name."}}, "additionalProperties": false},
@@ -1400,7 +2444,7 @@
       "ModelChoice": {"type": "string", "description": "A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the original model is unknown or no longer available, start a new conversation (409 model_unavailable)."},
       "Models": {"type": "array", "description": "The models that answered in the turn, each once.", "items": {"type": "string"}},
       "Steps": {"type": "array", "description": "What the agent did, in order. A long text is cut and says so.", "items": {"$ref": "#/components/schemas/Step"}},
-      "Step": {"oneOf": [{"type": "object", "required": ["kind", "model", "outcome"], "properties": {"kind": {"type": "string", "enum": ["model_call"]}, "model": {"type": "string"}, "outcome": {"type": "string", "enum": ["answered", "not_yet", "unknown", "not_sent"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name", "arguments", "outcome", "result"], "properties": {"kind": {"type": "string", "enum": ["tool_call"]}, "name": {"type": "string"}, "arguments": {"type": "string"}, "outcome": {"type": "string", "enum": ["returned", "started", "not_yet", "held", "unknown", "none"]}, "result": {"type": ["string", "null"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name"], "properties": {"kind": {"type": "string", "enum": ["document_read"]}, "name": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "event", "tool", "person"], "properties": {"kind": {"type": "string", "enum": ["approval"]}, "event": {"type": "string", "enum": ["asked", "approved", "denied", "used", "cancelled"]}, "tool": {"type": "string"}, "person": {"type": ["string", "null"]}}, "additionalProperties": false}]},
+      "Step": {"oneOf": [{"type": "object", "required": ["kind", "model", "outcome"], "properties": {"kind": {"type": "string", "enum": ["model_call"]}, "model": {"type": "string"}, "outcome": {"type": "string", "enum": ["answered", "not_yet", "unknown", "not_sent"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name", "arguments", "outcome", "result"], "properties": {"kind": {"type": "string", "enum": ["tool_call"]}, "name": {"type": "string"}, "arguments": {"type": "string"}, "outcome": {"type": "string", "enum": ["returned", "started", "not_yet", "held", "unknown", "none"]}, "result": {"type": ["string", "null"]}, "suggestion": {"type": "object", "description": "A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills.", "required": ["name", "description", "skill_md"], "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "skill_md": {"type": "string", "description": "SKILL.md, not cut."}}, "additionalProperties": false}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name"], "properties": {"kind": {"type": "string", "enum": ["document_read"]}, "name": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "event", "tool", "person"], "properties": {"kind": {"type": "string", "enum": ["approval"]}, "event": {"type": "string", "enum": ["asked", "approved", "denied", "used", "cancelled"]}, "tool": {"type": "string"}, "person": {"type": ["string", "null"]}}, "additionalProperties": false}]},
       "Message": {"type": "object", "required": ["sequence", "text", "correction_read", "turn"], "properties": {"sequence": {"type": "integer"}, "text": {"type": "string"}, "correction_read": {"type": ["boolean", "null"]}, "turn": {"$ref": "#/components/schemas/Turn"}}, "additionalProperties": false},
       "File": {"type": "object", "required": ["id", "name", "bytes", "turn_id"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "bytes": {"type": "integer"}, "turn_id": {"type": ["string", "null"], "description": "The turn whose agent gave the file. Null when the person attached it."}}, "additionalProperties": false},
       "TurnEvent": {"type": "object", "required": ["sequence", "turn_id", "kind", "facts", "created_at"], "properties": {"sequence": {"type": "integer"}, "turn_id": {"type": "string"}, "kind": {"type": "string"}, "facts": {"type": "object", "description": "Numbers and codes by name, by kind of the event."}, "created_at": {"type": "string", "description": "RFC 3339, UTC"}, "text": {"type": ["string", "null"], "description": "Only of a part of a reply; null when the text was deleted."}}, "additionalProperties": false},

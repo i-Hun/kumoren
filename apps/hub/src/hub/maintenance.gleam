@@ -120,7 +120,7 @@ pub fn tasks(retention: Retention) -> List(Task) {
       |> result.map_error(NoticesNotDropped)
     }),
     Task("maintenance_old_runs", day, usual, fn(db, _) {
-      triggers.drop_old(db, older_than_seconds: keep_runs)
+      triggers.drop_old(db, keep_runs)
       |> result.map_error(RunsNotDropped)
     }),
     // It takes a part of what is due, and the next period goes on.

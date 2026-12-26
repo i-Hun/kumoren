@@ -23,7 +23,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Slack | yes | yes | yes |  |
 | Microsoft Teams | no | yes | yes |  |
 | Discord | yes | no | yes |  |
-| Command-line client | yes | yes | yes |  |
+| Command-line client | yes | yes | yes; [local snapshots/rollback, @file, @url requests, AGENTS.md, trusted send hooks](guide/local-project.md) | #491 |
 | HTTP API with event stream and idempotent retries | yes | partial | yes |  |
 | Personal and service API keys, request limits | yes | partial | yes |  |
 | Kumonren offered as an MCP server | yes | no | yes |  |
@@ -31,12 +31,10 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 
 - Voice messages, spoken answers and images: competitors not compared.
 - Omnara cannot rename a conversation. Removing one hides it in Omnara and Kumonren.
-- Kumonren's phone tests do not cover the settings pages. Nobody can cancel or reorder a waiting message, and a conversation keeps its first model.
+- No phone tests for settings pages. Waiting messages cannot be cancelled or reordered; a conversation keeps its first model.
 - Chat channels are direct only.
 
 ## Agent loop, models, tools
-
-Kumonren can also [ask one spare model](adr/0117-one-spare-model.md) after repeated refusals and show who answered (#495). Off by default.
 
 Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/built-in.mdx), [configuration.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/configuration.mdx), [model-providers.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/organization/model-providers.mdx), [prompt_cache.go](https://github.com/omnara-ai/omnara/blob/8e09e96a/internal/model/prompt_cache.go), [mcp.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/mcp.mdx); OCE [configuration.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/configuration.md), [repository-credentials.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/repository-credentials.md), [namespace-plugin-releases.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/namespace-plugin-releases.md). Also Omnara [github.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/integrations/github.mdx), [permissions.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/permissions.mdx); OCE [agent-plugins.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-plugins.md), [connection-templates.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/connection-templates.md), [openclaw-config-schema.json](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/deploy/runtime/openclaw-config-schema.json).
 
@@ -45,7 +43,7 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Durable turns: journal, recovery, Stop, steering | yes | partial | yes |  |
 | Context compaction | yes | yes | yes | #397 |
 | Provider prompt cache | yes | partial | yes |  |
-| Several models, personal choice | yes | yes | yes; optional [spare](adr/0117-one-spare-model.md) | #495 |
+| Several models, personal choice | yes | yes | yes; [spare](adr/0117-one-spare-model.md) | #495 |
 | Provider formats, key failover on the same model, reasoning effort | yes | partial | yes |  |
 | Web search and page reading | yes | partial | yes |  |
 | Shell and files in a sandbox | yes | yes | yes |  |
@@ -67,7 +65,7 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 
 ## Agents, teams, work
 
-Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md).
+Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md), [gateway-tool-policy.ts](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/apps/controller/src/drivers/compute/gateway-tool-policy.ts).
 
 | Capability | Omnara | OCE | Kumonren | Issue, card |
 |---|---|---|---|---|
@@ -82,11 +80,12 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Schedules, webhooks and wake-ups | yes | partial | yes | #135 t_d489326e |
 | Skills with versions, review, sharing | partial | partial | yes |  |
 | Skill and plugin package import | partial | yes | yes |  |
+| Agent suggests a skill after work | no | partial | yes |  |
 | Memory the agent reads and writes, with search | yes | partial | yes |  |
 | Memory screen | yes | partial | yes |  |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its own JSON format and a Hermes export.
+- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
 
 ## Sandbox, machines, keys
 
@@ -97,7 +96,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Sandbox on Docker and Kubernetes, lasting disk | partial | partial | yes |  |
 | Image and size per agent | yes | partial | no | #287 t_a0843ce5 |
 | Egress rules per team and agent | partial | yes | yes |  |
-| Allow a refused host from the web | no | yes | no | none |
+| Allow a refused host from the web | no | yes | yes | Administrators, existing lists only |
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
@@ -122,7 +121,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
-| Agent runtime logs and diagnostics in the web | partial | yes | no | none |
+| Agent runtime logs and diagnostics in the web | partial | yes | partial | Recent sandbox events and configuration, not process output |
 | MCP servers managed in the web | yes | yes | yes |  |
 | Metrics, readiness, alerts | yes | partial | yes |  |
 | Traces over OTLP | yes | yes | yes |  |
@@ -134,7 +133,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Measured load of a large company | no | no | no | #217 t_bc079ba4 |
 | User and operator guide | yes | yes | yes |  |
 
-- Omnara budgets reset daily to monthly but are not per person. Kumonren's installation budget never resets.
+- Omnara budgets reset monthly, not per person; Kumonren's installation budget never resets.
 
 ## ADR-0047 rows
 

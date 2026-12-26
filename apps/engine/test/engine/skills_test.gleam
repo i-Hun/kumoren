@@ -94,6 +94,20 @@ pub fn both_profiles_offer_the_skills_and_send_a_call_to_the_hub_test() -> Nil {
   assert last_message(second) == "Read the table."
 }
 
+pub fn a_suggestion_sends_its_fields_to_the_hub_test() -> Nil {
+  let arguments = [
+    #("action", "suggest"),
+    #("name", "invoices"),
+    #("description", "How invoices are read."),
+    #("instructions", "Read the table."),
+  ]
+  let answer = Ok(#(200, "{\"content\":\"Shown.\"}"))
+  let #(requests, _) = ask(Guided, arguments, answer)
+  let assert [request] = requests
+  assert request.body
+    == "{\"action\":\"suggest\",\"name\":\"invoices\",\"description\":\"How invoices are read.\",\"instructions\":\"Read the table.\"}"
+}
+
 pub fn a_refusal_is_read_by_the_model_test() -> Nil {
   let answer = Ok(#(404, "{\"error\":\"unknown_skill\"}"))
   let #(_, models) = ask(Guided, [#("action", "list")], answer)

@@ -1,5 +1,5 @@
 //// The skills that an agent reads during a turn, for the person of the
-//// session. It never writes one. The agent of a team reads only what the team
+//// session. It never writes one; it can only suggest one to the person. The agent of a team reads only what the team
 //// and everyone may use: nothing of the person's own.
 ////
 //// An agent that people wrote is no skill, and it reads only those that it
@@ -17,6 +17,7 @@ import hub/agent_powers
 import hub/context.{type Context}
 import hub/reply
 import hub/skill_replies
+import hub/skill_suggestion
 import hub/skills.{type Stop, Address, Skill}
 import hub/turn_access
 import hub/written_agent
@@ -31,6 +32,11 @@ const list_limit = 100
 const description_limit = 200
 
 type Wanted {
+  Lookup(Lookup)
+  Suggest(skill_suggestion.Fields)
+}
+
+type Lookup {
   Find(words: String)
   Read(scope: String, name: String)
 }
@@ -44,7 +50,14 @@ pub fn call(request: Request, context: Context, turn_id: String) -> Response {
   use right <- turn_access.require_claim(context, grant)
   case decode.run(body, decoder()) {
     Error(_) -> reply.problem("invalid_body", 422)
-    Ok(wanted) ->
+    // Nothing is written: the step of the turn is all there is of it.
+    Ok(Suggest(fields)) ->
+      case skill_suggestion.compose(fields) {
+        Ok(_) -> reply.ok(content(skill_suggestion.shown), 200)
+        Error(skill_suggestion.Refused(reasons:)) ->
+          reply.problem("check_failed: " <> reasons, 422)
+      }
+    Ok(Lookup(wanted)) ->
       case written_agent.of(context, grant) {
         Ok(agent) -> {
           let named = agent_powers.names_skill(agent)
@@ -63,14 +76,15 @@ fn decoder() -> Decoder(Wanted) {
   case action {
     "list" -> {
       use words <- decode.optional_field("words", "", decode.string)
-      decode.success(Find(words))
+      decode.success(Lookup(Find(words)))
     }
     "read" -> {
       use scope <- decode.field("scope", decode.string)
       use name <- decode.field("name", decode.string)
-      decode.success(Read(scope, name))
+      decode.success(Lookup(Read(scope, name)))
     }
-    _ -> decode.failure(Find(""), "action")
+    "suggest" -> skill_suggestion.decoder() |> decode.map(Suggest)
+    _ -> decode.failure(Lookup(Find("")), "action")
   }
 }
 
@@ -80,7 +94,7 @@ fn act(
   owner: String,
   team: Option(String),
   named: fn(String, String) -> Bool,
-  wanted: Wanted,
+  wanted: Lookup,
 ) -> Result(String, Stop) {
   case wanted {
     Find(words) -> {

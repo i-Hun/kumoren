@@ -68,7 +68,7 @@ fn all() -> List(#(String, fn(String) -> TurnTool)) {
     )),
     #("schedule", agent_loop.recorded_tool(
       _,
-      "Schedule work for your person, so that it starts later or again without them: each run is a message with your prompt to you. Call list first: it gives the current time and what is scheduled. add takes name, prompt and either at (one time, RFC 3339) or cron with zone (IANA name of your person; ask them if you do not know it); here true runs it in this conversation, else each run begins its own; script is a command in the sandbox that runs first, and you are woken only when it does not end with 0. The prompt is read without this conversation unless here is true. remove takes id.",
+      "Schedule work for your person, so that it starts later or again without them: each run is a message with your prompt to you. Call list first: it gives the current time and what is scheduled. add takes name, prompt and either at (one time, RFC 3339) or cron with zone (IANA name of your person; ask them if you do not know it); here true runs it in this conversation, else each run begins its own; script is a command in the sandbox that runs first, and you are woken only when it does not end with 0. The prompt is read without this conversation unless here is true. report chat also sends each result to the chat of your person, chat_if_news only when you have something to report. remove takes id.",
       schedule(),
     )),
     #("wake", agent_loop.recorded_tool(
@@ -80,6 +80,16 @@ fn all() -> List(#(String, fn(String) -> TurnTool)) {
       _,
       "Search the memory of earlier conversations: facts, preferences and decisions.",
       object([#("query", "string", "What to look for.")]),
+    )),
+    #("wiki_search", agent_loop.shared_tool(
+      _,
+      "Search the wiki: pages about projects and people, with the sources of what they say. An empty query lists pages.",
+      object([#("query", "string", "Words that the page holds.")]),
+    )),
+    #("wiki_read", agent_loop.shared_tool(
+      _,
+      "Read one page of the wiki.",
+      object([#("id", "string", "The id as wiki_search gives it.")]),
     )),
     #("remember", agent_loop.recorded_tool(
       _,
@@ -132,6 +142,13 @@ fn schedule() -> Json {
         #("zone", text("Such as Europe/Berlin.")),
         #("here", described("boolean", "")),
         #("script", text("A shell command that only looks.")),
+        #(
+          "report",
+          json.object([
+            #("type", json.string("string")),
+            #("enum", json.array(["kept", "chat", "chat_if_news"], json.string)),
+          ]),
+        ),
       ]),
     ),
     #("required", json.array(["action"], json.string)),

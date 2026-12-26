@@ -6,6 +6,8 @@ pub const text =
 
   kumonren login URL [--key]           sign in: in the browser, or with a token or key
   kumonren logout
+  kumonren snapshot PROJECT            save a local tree and print its ID
+  kumonren rollback PROJECT ID         restore it and keep the displaced tree
   kumonren send CONVERSATION TEXT      send a message and show the reply as it comes
   kumonren follow CONVERSATION         show the turn of the latest message
   kumonren show CONVERSATION           the whole conversation
@@ -17,12 +19,17 @@ pub const text =
   kumonren spend                       what you spent and your limit
 
 Options
+  --project PROJECT      send root AGENTS.md, @file:path and MCP @url:https://... requests
   --team NAME            ask the agent of this team
   --cursor TEXT          the next page of `list`
   --json                 print the answers of the API, one JSON value a line
   --no-wait              send, and do not wait for the reply
   --idempotency-key KEY  a repeat of `send` with the same key stores nothing twice
   --                     what follows is text, also if it begins with --
+
+PROJECT is an absolute local path. Stop other writers. Snapshot includes ignored
+files except root .git. Only project sends use KUMONREN_SEND_HOOK, an optional
+trusted executable outside PROJECT. See docs/guide/local-project.md.
 
 A script needs no `login`: set KUMONREN_URL and KUMONREN_TOKEN (the local token or
 a key). A key sends, reads and stops in its own conversations; it answers no card

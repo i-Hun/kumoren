@@ -82,5 +82,7 @@ pub type Store {
     /// Renews it; `False` when another one has had it since.
     keep_pass: fn(String, Int) -> Result(Bool, Failure),
     leave_pass: fn(String) -> Result(Nil, Failure),
+    /// Account and direct channel of a person.
+    chat_of: fn(String) -> Result(Option(#(String, String)), Failure),
   )
 }

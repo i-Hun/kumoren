@@ -10,6 +10,8 @@ import gleam/string
 import hub/context.{type Context}
 import hub/host_lists.{type Scope}
 import hub/reply
+import hub/sandbox_record
+import hub/sandbox_runtime
 import people.{type Person}
 import rights
 import storage
@@ -78,6 +80,34 @@ pub fn reset_team(
   }
 }
 
+/// A report is installation-wide. The administrator explicitly chooses the
+/// target list by its route, never by an inferred team of the sandbox.
+pub fn allow(
+  request: Request,
+  context: Context,
+  person: Person,
+  values: List(String),
+) -> Response {
+  use body <- wisp.require_json(request)
+  let decoder = {
+    use id <- decode.field("event", decode.int)
+    use host <- decode.field("host", decode.string)
+    decode.success(#(id, host))
+  }
+  case decode.run(body, decoder) {
+    Ok(#(id, host)) if id > 0 && id <= 9_007_199_254_740_991 -> {
+      let change = host_lists.Allow(id, host)
+      case sandbox_record.exact_host(host), values {
+        True, [] -> apply_change(context, person, host_lists.Company, change)
+        True, [team] ->
+          apply_change(context, person, host_lists.Team(team), change)
+        _, _ -> reply.problem("invalid_body", 422)
+      }
+    }
+    _ -> reply.problem("invalid_body", 422)
+  }
+}
+
 fn show(context: Context, person: Person, scope: Scope) -> Response {
   case host_lists.read(context, person, scope) {
     Ok(host_lists.Shown(hosts:, editing:)) -> {
@@ -85,13 +115,18 @@ fn show(context: Context, person: Person, scope: Scope) -> Response {
         host_lists.MayChange -> True
         host_lists.MayNotChange -> False
       }
-      reply.ok(
-        [
-          #("hosts", json.nullable(hosts, json.array(_, json.string))),
-          #("may_change", json.bool(may_change)),
-        ],
-        200,
-      )
+      let fields = [
+        #("hosts", json.nullable(hosts, json.array(_, json.string))),
+        #("may_change", json.bool(may_change)),
+      ]
+      case scope {
+        host_lists.Team(_) -> reply.ok(fields, 200)
+        host_lists.Company ->
+          case sandbox_runtime.read(context, person) {
+            Ok(runtime) -> reply.ok([#("runtime", runtime), ..fields], 200)
+            Error(failure) -> refuse(host_lists.Database(failure))
+          }
+      }
     }
     Error(failure) -> refuse(failure)
   }
@@ -140,7 +175,16 @@ fn save(
   scope: Scope,
   hosts: Option(List(String)),
 ) -> Response {
-  case host_lists.change(context, person, scope, hosts) {
+  apply_change(context, person, scope, host_lists.Replace(hosts))
+}
+
+fn apply_change(
+  context: Context,
+  person: Person,
+  scope: Scope,
+  change: host_lists.Change,
+) -> Response {
+  case host_lists.change(context, person, scope, change) {
     Ok(Nil) -> wisp.response(204)
     Error(failure) -> refuse(failure)
   }
@@ -150,6 +194,7 @@ fn save(
 /// exist, as for its roles.
 fn refuse(failure: host_lists.Failure) -> Response {
   case failure {
+    host_lists.Conflict -> reply.problem("host_list_conflict", 409)
     host_lists.NotAllowed
     | host_lists.Rights(rights.NotFound)
     | host_lists.Rights(rights.Denied)

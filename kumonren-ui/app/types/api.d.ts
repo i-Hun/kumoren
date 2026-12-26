@@ -2736,7 +2736,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The hosts that sandboxes of teams without a list of their own may reach, for an administrator. */
+        /** The company host list and installation-wide sandbox activity, for an administrator. */
         get: {
             parameters: {
                 query?: never;
@@ -2746,7 +2746,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The list. */
+                /** @description The list and runtime diagnostics. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2757,6 +2757,7 @@ export interface paths {
                             hosts: string[] | null;
                             /** @description Whether the person is an administrator. */
                             may_change: boolean;
+                            runtime: components["schemas"]["SandboxRuntime"];
                         };
                     };
                 };
@@ -2834,7 +2835,39 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
-        post?: never;
+        /** Add a refused destination to the existing company list. Only an administrator may. Launcher and agent limits still hold. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AllowSandboxHost"];
+                };
+            };
+            responses: {
+                /** @description The list includes the host. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                404: components["responses"]["HostListHidden"];
+                409: components["responses"]["HostListConflict"];
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                422: components["responses"]["InvalidHostReport"];
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
         /** Remove the company list: all that the operator allows. */
         delete: {
             parameters: {
@@ -2888,8 +2921,8 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -2932,8 +2965,8 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -2986,15 +3019,50 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
-        post?: never;
+        /** Add a refused destination to this team's existing list, never creating an override. Only an administrator may. Launcher and agent limits still hold. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AllowSandboxHost"];
+                };
+            };
+            responses: {
+                /** @description The list includes the host. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                404: components["responses"]["HostListHidden"];
+                409: components["responses"]["HostListConflict"];
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                422: components["responses"]["InvalidHostReport"];
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
         /** Remove the list of the team: as for the company. */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -5042,6 +5110,11 @@ export interface paths {
                             /** @description False: a run starts only while the person has a browser signed in, until they let Kumonren work while they are away. */
                             works_while_away: boolean;
                             triggers: {
+                                /**
+                                 * @description Where the result goes besides the conversation.
+                                 * @enum {string}
+                                 */
+                                report: "kept" | "chat" | "chat_if_news";
                                 id: string;
                                 name: string;
                                 prompt: string;
@@ -5111,6 +5184,11 @@ export interface paths {
                         cron?: string | null;
                         /** @description The IANA zone of the clock of cron, such as Europe/Berlin. */
                         zone?: string | null;
+                        /**
+                         * @description kept, the default: the result stays in its conversation. chat: it also goes to the chat of the person. chat_if_news: it goes there unless the agent answers that there is nothing to report.
+                         * @enum {string}
+                         */
+                        report?: "kept" | "chat" | "chat_if_news";
                     };
                 };
             };
@@ -5143,7 +5221,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description too_many_triggers, no_sandbox, events_off */
+                /** @description too_many_triggers, no_sandbox, events_off; for a report to the chat, no_chat or chat_not_linked */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5151,13 +5229,13 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "too_many_triggers" | "no_sandbox" | "events_off";
+                            error: "too_many_triggers" | "no_sandbox" | "events_off" | "no_chat" | "chat_not_linked";
                         };
                     };
                 };
                 413: components["responses"]["TooLarge"];
                 415: components["responses"]["UnsupportedType"];
-                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter */
+                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter, invalid_report */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5165,7 +5243,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script" | "invalid_filter";
+                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script" | "invalid_filter" | "invalid_report";
                         };
                     };
                 };
@@ -5346,6 +5424,13 @@ export interface paths {
                                 conversation?: string;
                                 /** @description Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted. */
                                 note?: string;
+                                /**
+                                 * @description The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report.
+                                 * @enum {string}
+                                 */
+                                delivery?: "waiting" | "delivered" | "quiet" | "failed";
+                                /** @description Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked or joined_a_working_turn. */
+                                delivery_note?: string;
                             }[];
                         };
                     };
@@ -7019,6 +7104,521 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wiki/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which wikis are on: of the installation, the own one and those of the teams. No page is there while the installation or its wiki is off. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The switches. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            installation: {
+                                enabled: boolean;
+                                may_change: boolean;
+                            };
+                            personal: {
+                                enabled: boolean;
+                                may_change: boolean;
+                            };
+                            teams: {
+                                team: string;
+                                enabled: boolean;
+                                may_change: boolean;
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        /** Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        of: "installation" | "personal" | "team";
+                        team?: string;
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Switched. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                /** @description forbidden or invalid_form_key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "forbidden" | "invalid_form_key";
+                        };
+                    };
+                };
+                /** @description unknown_team */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_team";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wiki/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The own pages, or with team those of that team, by title; at most 200. With q only those that hold every word of it. */
+        get: {
+            parameters: {
+                query?: {
+                    team?: string;
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The pages. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pages: {
+                                id: string;
+                                team: string | null;
+                                /** @enum {string} */
+                                kind: "project" | "person";
+                                /** @description The written agent whose section of a personal wiki the page is in, empty for the pages of every agent. */
+                                agent: string;
+                                title: string;
+                                version: number;
+                                confirmed_at: string;
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description wiki_off or unknown_team */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "wiki_off" | "unknown_team";
+                        };
+                    };
+                };
+                /** @description invalid_q */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_q";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        put?: never;
+        /** A new page, own or with team one of that team. A team page is about a project and of every agent. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        team?: string;
+                        /** @enum {string} */
+                        kind: "project" | "person";
+                        agent?: string;
+                        title: string;
+                        statements: {
+                            text: string;
+                            /** @description Where the statement is from; without it, the person who writes it. */
+                            source?: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Made. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                /** @description forbidden or invalid_form_key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "forbidden" | "invalid_form_key";
+                        };
+                    };
+                };
+                /** @description wiki_off or unknown_team */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "wiki_off" | "unknown_team";
+                        };
+                    };
+                };
+                /** @description page_exists: the subject has a page, id names it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "page_exists" | "page_deleted";
+                            id?: string;
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_title, invalid_statements, invalid_kind, invalid_agent */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_title" | "invalid_statements" | "invalid_kind" | "invalid_agent";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wiki/pages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page with the sources of its statements and every version. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The page. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            team: string | null;
+                            /** @enum {string} */
+                            kind: "project" | "person";
+                            /** @description The written agent whose section of a personal wiki the page is in, empty for the pages of every agent. */
+                            agent: string;
+                            title: string;
+                            version: number;
+                            confirmed_at: string;
+                            may_edit: boolean;
+                            may_delete: boolean;
+                            /** @description The newest version first. */
+                            history: {
+                                version: number;
+                                /** @description null for an automatic version. */
+                                author: string | null;
+                                title: string;
+                                written_at: string;
+                                statements: {
+                                    text: string;
+                                    source: string;
+                                    by_person: boolean;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description unknown_page: there is no such page for this person, or its wiki is off */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_page";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        /** A new version. seen is the version that was read. What a person wrote or removed, no automatic writer changes. The content the page has already writes no version and confirms it. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        seen: number;
+                        title: string;
+                        statements: {
+                            text: string;
+                            /** @description Where the statement is from; without it, the person who writes it. */
+                            source?: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                /** @description forbidden or invalid_form_key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "forbidden" | "invalid_form_key";
+                        };
+                    };
+                };
+                /** @description unknown_page: there is no such page for this person, or its wiki is off */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_page";
+                        };
+                    };
+                };
+                /** @description changed: there is a newer version than the one seen */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "changed";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_title, invalid_statements */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_title" | "invalid_statements";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        /** Remove an own page, or one of a team as its lead, with all versions. No automatic writer makes it again. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Gone. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description forbidden or invalid_form_key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "forbidden" | "invalid_form_key";
+                        };
+                    };
+                };
+                /** @description unknown_page: there is no such page for this person, or its wiki is off */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_page";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/written-agents": {
         parameters: {
             query?: never;
@@ -8598,6 +9198,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AllowSandboxHost: {
+            /** @description Id of the network_denied action. */
+            event: number;
+            /** @description The exact destination shown for this event. */
+            host: string;
+        };
+        SandboxRuntime: {
+            /** @description Configured, not a health check. */
+            launcher: boolean;
+            /** @description Number of named images offered. */
+            images: number;
+            /** @description Number of named sizes offered. */
+            sizes: number;
+            /** @description Up to 50 recent installation events, newest first. A shared sandbox does not identify a team. */
+            events: {
+                id: number;
+                /** @description Recorded at, RFC 3339 UTC. */
+                at: string;
+                /** @enum {string} */
+                code: "network_denied" | "admitted" | "admission_denied" | "withdrawn" | "withdrawal_denied" | "finish_denied";
+                /** @enum {string|null} */
+                operation: "command" | "start" | "state" | "stop" | null;
+                /** @description Only an exact validated name from a network denial. */
+                host: string | null;
+            }[];
+        };
         Person: {
             /** @description As in the scope personal/<person>. */
             id: string;
@@ -8744,6 +9370,13 @@ export interface components {
             /** @enum {string} */
             outcome: "returned" | "started" | "not_yet" | "held" | "unknown" | "none";
             result: string | null;
+            /** @description A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills. */
+            suggestion?: {
+                name: string;
+                description: string;
+                /** @description SKILL.md, not cut. */
+                skill_md: string;
+            };
         } | {
             /** @enum {string} */
             kind: "document_read";
@@ -9121,6 +9754,42 @@ export interface components {
                 };
             };
         };
+        /** @description Unknown team or not an administrator. */
+        HostListHidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "unknown_team";
+                };
+            };
+        };
+        /** @description No explicit list or the event does not identify this denied host. */
+        HostListConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "host_list_conflict";
+                };
+            };
+        };
+        /** @description Invalid event or exact host name. */
+        InvalidHostReport: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "invalid_body";
+                };
+            };
+        };
         /** @description invalid_form_key */
         InvalidFormKey: {
             headers: {
@@ -9182,6 +9851,8 @@ export interface components {
         Name: string;
         /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
         Team: string;
+        /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+        ManagedTeam: string;
         TaskId: string;
         /** @description Id of a memory record. */
         MemoryId: string;

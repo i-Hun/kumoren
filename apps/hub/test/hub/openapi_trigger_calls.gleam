@@ -75,6 +75,7 @@ fn index(of: Operation, context: Context) -> Nil {
         None,
         triggers.event(triggers.standard, None),
         None,
+        triggers.kept,
       ),
       now: 0,
     )

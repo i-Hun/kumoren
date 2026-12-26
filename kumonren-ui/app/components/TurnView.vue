@@ -3,14 +3,27 @@ import type { Turn } from '~/types/chat'
 import { modelUnavailable } from '~/utils/outcome'
 import { clock } from '~/utils/turnState'
 
-defineProps<{
+const { turn, team = null } = defineProps<{
   turn: Turn
   model?: string | null
   /** The reply while it is being written. */
   liveText: string
   /** It had already failed when the conversation was first read. */
   past?: boolean
+  /** The team of the conversation, null in the person's own. */
+  team?: string | null
 }>()
+
+/** The skills that the agent offers in this turn, the last one of each name. */
+const suggestions = computed(() => [
+  ...new Map(
+    turn.steps.flatMap((step) =>
+      step.kind === 'tool_call' && step.suggestion
+        ? [[step.suggestion.name, step.suggestion] as const]
+        : [],
+    ),
+  ).values(),
+])
 </script>
 
 <template>
@@ -45,5 +58,11 @@ defineProps<{
     :quiet="past"
     title="The agent could not finish"
     :text="turn.code === 'model_unavailable' ? modelUnavailable : `Failed: ${turn.code}`"
+  />
+  <SkillSuggestion
+    v-for="suggestion in suggestions"
+    :key="suggestion.skill_md"
+    :suggestion="suggestion"
+    :team="team"
   />
 </template>

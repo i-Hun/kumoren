@@ -7,6 +7,7 @@ pub fn a_message_is_read_with_its_options_test() -> Nil {
       command.Place(None, "orders"),
       "Which are late?",
       None,
+      None,
       command.Follow,
       command.Text,
     ))
@@ -17,6 +18,7 @@ pub fn a_message_is_read_with_its_options_test() -> Nil {
     == Ok(command.Send(
       command.Place(Some("ops"), "orders"),
       "--help",
+      None,
       Some("k"),
       command.NoWait,
       command.Json,
