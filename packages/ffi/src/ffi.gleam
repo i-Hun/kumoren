@@ -8,6 +8,7 @@ import ffi/application
 import ffi/clock
 import ffi/cron
 import ffi/database
+import ffi/directory
 import ffi/download
 import ffi/ed25519
 import ffi/grpc
@@ -26,6 +27,20 @@ import gleam/erlang/charlist
 import gleam/erlang/process
 import gleam/result
 import gleam/string
+
+pub type DirectoryFailure {
+  DirectoryUnreadable(reason: String)
+  NonUtf8Filename
+}
+
+/// All entries, or an error if even one name cannot be represented.
+pub fn directory_names(path: String) -> Result(List(String), DirectoryFailure) {
+  use why <- result.map_error(directory.names(path))
+  case why {
+    directory.Unreadable(reason) -> DirectoryUnreadable(atom.to_string(reason))
+    directory.NotUtf8 -> NonUtf8Filename
+  }
+}
 
 /// Runs a function when the VM is asked to stop. The VM waits until it returns.
 pub const on_sigterm = signal.on_sigterm

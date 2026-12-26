@@ -7,6 +7,46 @@
 import gleam/dynamic/decode
 import pog
 
+/// A row you get from running the `append_host` query
+/// defined in `./src/egress/lists/sql/append_host.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AppendHostRow {
+  AppendHostRow(hosts: List(String))
+}
+
+/// Concurrent additions see the current row. A missing list stays inherited.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn append_host(
+  db: pog.Connection,
+  scope: String,
+  arg_2: String,
+) -> Result(pog.Returned(AppendHostRow), pog.QueryError) {
+  let decoder = {
+    use hosts <- decode.field(0, decode.list(decode.string))
+    decode.success(AppendHostRow(hosts:))
+  }
+
+  "-- Concurrent additions see the current row. A missing list stays inherited.
+update egress.list
+set hosts = case when $2::text = any(hosts) then hosts
+                 else array_append(hosts, $2) end,
+    changed_at = clock_timestamp()
+where scope = $1
+returning hosts;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(scope))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// Runs the `drop_list` query
 /// defined in `./src/egress/lists/sql/drop_list.sql`.
 ///
