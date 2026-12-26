@@ -13,6 +13,13 @@ export function costText(cost: Cost): string {
   return cost.held_micro === 0 ? settled : `${settled} + ${dollars(cost.held_micro)} held`
 }
 
+/** Short, for a narrow column: the exact numbers are in the file. */
+export function tokens(count: number): string {
+  if (count < 1000) return String(count)
+  const [size, unit] = count < 999_950 ? [1000, 'k'] : [1_000_000, 'M']
+  return `${(count / size).toFixed(1).replace(/\.0$/, '')}${unit}`
+}
+
 /** What the person typed in dollars, or nothing when it is no limit. */
 export function microdollars(typed: string): number | undefined {
   const micro = Math.round(Number(typed) * 1_000_000)

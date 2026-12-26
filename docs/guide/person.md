@@ -22,7 +22,7 @@ Your company decides what agents ask first. By default they ask almost nothing: 
 
 When one asks, the card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole, with everything on it shown.
 
-An administrator can name, for a tool, who has to allow it. Then the agent waits at every level of autonomy. If you are not named, your card says whom you wait for. If you are, **Approvals** in the menu lists the calls of others that wait for you. An administrator writes these rules on the same page.
+An administrator can name who must allow a tool, at every level of autonomy. If that is you, see **Approvals** in the menu.
 
 ## Your accounts
 
@@ -46,7 +46,7 @@ A skill is written instructions, with tables or templates, that agents follow fo
 An agent is one text for one job: what to do, and the tools and skills for it. It gives you no rights beyond your own.
 
 - **New conversation:** choose it under **Written agent**. A conversation keeps its agent.
-- **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds. Whoever publishes an agent of a team or the company can share it with single people on its page, under **Who else may use it**.
+- **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds. Its publisher can share a team or company agent with single people, under **Who else may use it**.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
 - Review, publishing and going back to an older version work as for a skill.
 
@@ -69,7 +69,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model or day, and saves it as CSV. A lead sees their team too. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 

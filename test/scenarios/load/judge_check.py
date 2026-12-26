@@ -232,5 +232,5 @@ def check_stops():
 def check_old_source():
     """A source before the share totals: neither the seed nor the proof names their table."""
     for totals in (True, False):
-        same(("usage.share_total" in seed_sql(PROFILES["short"], totals),
+        same(("fill_share_totals" in seed_sql(PROFILES["short"], totals),
               "usage.share_total" in budgets(totals)), (totals, totals), "the share totals named")

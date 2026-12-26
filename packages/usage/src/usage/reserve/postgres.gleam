@@ -200,7 +200,7 @@ fn caps(
     shared.query(sql.read_caps(
       tx,
       domain.shares(request),
-      domain.period(request),
+      domain.request_id(request),
     )),
   )
   use cap <- list.map(caps.rows)

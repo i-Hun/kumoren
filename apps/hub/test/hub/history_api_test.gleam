@@ -1,6 +1,7 @@
 //// The history of a turn over HTTP: written under the claim, read back after a
 //// crash, and turned into the working copy of the model.
 
+import agent_loop
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -434,4 +435,50 @@ pub fn another_turn_does_not_reach_the_history_test() -> Nil {
   use action <- list.each(actions)
   assert support.call(context, turn, other.token, action, "k", [])
     == error(403, "other_turn")
+}
+
+/// Cyrillic takes two bytes per letter and about five bytes per token, so the
+/// count in bytes would summarise a history that the model can still take.
+pub fn russian_history_is_measured_by_the_provider_test() -> Nil {
+  let #(context, turn) = new_turn()
+  let context = Context(..context, input_tokens: 8192)
+  let text = string.repeat("Проверь журнал задачи и напиши итог. ", 20)
+  let exchange = fn(number) {
+    let call = "c" <> int.to_string(number)
+    [reply("", [call]), mark("started", call), result(call, text)]
+  }
+  let events = [
+    user("Разбери журнал"),
+    ..list.flat_map([1, 2, 3, 4, 5, 6, 7, 8], exchange)
+  ]
+  assert record(context, turn, "k", events) == recorded
+  let assert #(200, body) = prepare(context, turn)
+  assert state(body) == "summarize"
+
+  // The provider counts the request of the last reply: a token per five bytes.
+  let message = agent_loop.user_message(string.repeat("я", 5000))
+  let input =
+    "{\"messages\":" <> agent_loop.messages_json([message]) <> ",\"tools\":[]}"
+  let provider =
+    models.provider(fn(_) {
+      Ok(models.Answer(
+        support.model,
+        "{\"content\":\"done\",\"tool_calls\":[]}",
+        2000,
+        10,
+        0,
+        0,
+      ))
+    })
+  let context = Context(..context, provider: Some(provider))
+  let assert #(200, _) =
+    ask(
+      context,
+      turn,
+      "model-calls",
+      "model-8",
+      support.model_body_with(support.model, input),
+    )
+  let assert #(200, body) = prepare(context, turn)
+  assert state(body) == "ready"
 }

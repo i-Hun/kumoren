@@ -323,6 +323,13 @@ mcp:
   #     publicUrl: https://airflow.example  where people open it
   #     loginPath: /auth/login/keycloak     where a sign-in begins
   airflow: []
+  # Keys of servers that stay in HashiCorp Vault or OpenBao
+  # (docs/adr/0114-keys-from-a-secret-store.md). `address` is https. `tokenSecret`
+  # names a Secret with the key `token`, the token of the hub; whatever renews it
+  # changes the Secret, and the hub reads it again.
+  vault:
+    address: ""
+    tokenSecret: ""
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}

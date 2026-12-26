@@ -3,11 +3,13 @@
 //// read the request and write the answer.
 
 import gleam/dynamic/decode
+import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import gleam/time/calendar
 import hub/context.{type Context}
 import hub/reply
 import hub/spend_limits
@@ -69,11 +71,30 @@ fn warning_json(warning: spend_limits.Warning) -> Json {
   json.object([
     #("limit", json.string(whose)),
     #("team", json.nullable(team, json.string)),
+    #("period", json.string(every_text(warning.every))),
     #("state", json.string(state)),
   ])
 }
 
-/// `scope` is `own`, `company` or `team/<name>`, and `by` says what a row is.
+fn every_text(every: spend_limits.Every) -> String {
+  case every {
+    spend_limits.Never -> "all"
+    spend_limits.Day -> "day"
+    spend_limits.Month -> "month"
+  }
+}
+
+fn every(text: String) -> Option(spend_limits.Every) {
+  case text {
+    "all" -> Some(spend_limits.Never)
+    "day" -> Some(spend_limits.Day)
+    "month" -> Some(spend_limits.Month)
+    _ -> None
+  }
+}
+
+/// `scope` is `own`, `company` or `team/<name>`, `by` says what a row is, and
+/// `since` is the first day in UTC that counts.
 pub fn report(
   request: Request,
   context: Context,
@@ -84,14 +105,32 @@ pub fn report(
   let asked = fn(name, otherwise) {
     list.key_find(query, name) |> result.unwrap(otherwise)
   }
-  case scope(asked("scope", "own")), by(asked("by", "day")) {
-    None, _ -> reply.problem("invalid_scope", 422)
-    _, None -> reply.problem("invalid_by", 422)
-    Some(scope), Some(by) ->
-      case spend_report_view.read(context, person, scope, by) {
+  let since = list.key_find(query, "since") |> option.from_result
+  case
+    scope(asked("scope", "own")),
+    by(asked("by", "day")),
+    option.map(since, is_day)
+  {
+    None, _, _ -> reply.problem("invalid_scope", 422)
+    _, None, _ -> reply.problem("invalid_by", 422)
+    _, _, Some(False) -> reply.problem("invalid_since", 422)
+    Some(scope), Some(by), _ ->
+      case spend_report_view.read(context, person, scope, by, since) {
         Ok(rows) -> reply.ok([#("rows", json.array(rows, row_json))], 200)
         Error(failure) -> refuse_report(failure)
       }
+  }
+}
+
+/// A day of the calendar as `2026-12-01`.
+fn is_day(text: String) -> Bool {
+  case string.split(text, "-") |> list.map(int.parse), string.length(text) {
+    [Ok(year), Ok(month), Ok(day)], 10 if year >= 1 ->
+      case calendar.month_from_int(month) {
+        Ok(month) -> calendar.is_valid_date(calendar.Date(year:, month:, day:))
+        Error(Nil) -> False
+      }
+    _, _ -> False
   }
 }
 
@@ -108,6 +147,7 @@ fn by(text: String) -> Option(spend_report_view.By) {
   case text {
     "model" -> Some(spend_report_view.ByModel)
     "day" -> Some(spend_report_view.ByDay)
+    "month" -> Some(spend_report_view.ByMonth)
     "conversation" -> Some(spend_report_view.ByConversation)
     "person" -> Some(spend_report_view.ByPerson)
     "team" -> Some(spend_report_view.ByTeam)
@@ -123,6 +163,8 @@ fn row_json(row: spend_report_view.Row) -> Json {
     #("requests", json.int(row.requests)),
     #("settled_micro", json.int(row.settled_micro)),
     #("held_micro", json.int(row.held_micro)),
+    #("input_tokens", json.int(row.input_tokens)),
+    #("output_tokens", json.int(row.output_tokens)),
   ])
 }
 
@@ -154,12 +196,22 @@ fn limit_json(limit: spend_limits.Limit) -> Json {
     #("kind", json.string(kind)),
     #("id", json.string(limit.id)),
     #("name", json.string(limit.name)),
-    #("limit_micro", json.nullable(limit.limit_micro, json.int)),
-    #("used_micro", json.int(limit.used_micro)),
+    #("limit_micro", json.nullable(limit.ever.limit_micro, json.int)),
+    #("used_micro", json.int(limit.ever.used_micro)),
+    #("day", amount_json(limit.day)),
+    #("month", amount_json(limit.month)),
   ])
 }
 
-/// The body names the new limit, `null` for none.
+fn amount_json(amount: spend_limits.Amount) -> Json {
+  json.object([
+    #("limit_micro", json.nullable(amount.limit_micro, json.int)),
+    #("used_micro", json.int(amount.used_micro)),
+  ])
+}
+
+/// The body names the new limit, `null` for none, and how often it starts over:
+/// never without `period`.
 pub fn put_limit(
   request: Request,
   context: Context,
@@ -181,14 +233,18 @@ fn put(
   id: String,
 ) -> Response {
   use body <- wisp.require_json(request)
-  let decoder = decode.at(["limit_micro"], decode.optional(decode.int))
+  let decoder = {
+    use limit <- decode.field("limit_micro", decode.optional(decode.int))
+    use period <- decode.optional_field("period", "all", decode.string)
+    decode.success(#(limit, every(period)))
+  }
   case decode.run(body, decoder) {
-    Error(_) -> reply.problem("invalid_body", 422)
-    Ok(limit) ->
+    Error(_) | Ok(#(_, None)) -> reply.problem("invalid_body", 422)
+    Ok(#(limit, Some(every))) ->
       case valid(limit) {
         False -> reply.problem("invalid_limit", 422)
         True ->
-          case spend_limits.set(context, person, kind, id, limit) {
+          case spend_limits.set(context, person, kind, id, every, limit) {
             Ok(Nil) -> wisp.no_content()
             Error(failure) -> refuse_limit(failure)
           }

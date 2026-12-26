@@ -6,6 +6,7 @@ import gleam/string
 import hub/company_people
 import hub/context
 import hub/operator.{AddToTeam, LimitPerson, LimitTeam, Limits, Settle, Spend}
+import hub/spend_limits
 import hub/support
 import pog
 import rights
@@ -43,16 +44,19 @@ fn printed(db: pog.Connection, command: operator.Command) -> String {
 pub fn limits_are_set_listed_and_removed_test() -> Nil {
   use db <- support.with_database
   let person = company_people.someone(db, "Lee").id
-  let _ = printed(db, LimitPerson(person, Some(500)))
+  let _ = printed(db, LimitPerson(person, Some(500), spend_limits.Never))
   assert string.contains(
     printed(db, Limits),
     "person/" <> person <> "  all  500",
   )
-  let _ = printed(db, LimitPerson(person, None))
+  let _ = printed(db, LimitPerson(person, None, spend_limits.Never))
   assert !string.contains(printed(db, Limits), person)
-  let assert Error(_) = operator.run(db, LimitPerson("nobody", Some(1)))
-  let assert Error(_) = operator.run(db, LimitTeam("never-created", Some(1)))
-  let assert Error(_) = operator.run(db, LimitPerson(person, Some(-1)))
+  let assert Error(_) =
+    operator.run(db, LimitPerson("nobody", Some(1), spend_limits.Never))
+  let assert Error(_) =
+    operator.run(db, LimitTeam("never-created", Some(1), spend_limits.Never))
+  let assert Error(_) =
+    operator.run(db, LimitPerson(person, Some(-1), spend_limits.Never))
   Nil
 }
 
@@ -83,7 +87,7 @@ pub fn a_team_is_made_and_nobody_is_demoted_test() -> Nil {
   assert rights.check(store, person:, action: rights.Publish, scope: team)
     == Ok(Nil)
 
-  let _ = printed(db, LimitTeam(name, Some(900)))
+  let _ = printed(db, LimitTeam(name, Some(900), spend_limits.Never))
   assert string.contains(printed(db, Limits), team <> "  all  900")
 }
 
@@ -124,9 +128,9 @@ pub fn the_commands_of_spend_are_read_whole_test() -> Nil {
     == Ok(Spend(detail: operator.EachTurn))
   assert operator.parse(["limits"]) == Ok(Limits)
   assert operator.parse(["limit", "person", "p", "7"])
-    == Ok(LimitPerson("p", Some(7)))
+    == Ok(LimitPerson("p", Some(7), spend_limits.Never))
   assert operator.parse(["limit", "team", "ops", "none"])
-    == Ok(LimitTeam("ops", None))
+    == Ok(LimitTeam("ops", None, spend_limits.Never))
   assert operator.parse(["limit", "team", "ops", "much"])
     == Error(operator.NotANumber("much"))
   assert operator.parse(["settle", "r", "m", "1", "2", "3"])

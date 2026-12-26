@@ -167,6 +167,10 @@ fn refuse(refusal: handler.Refusal, report: fn(String) -> Nil) -> BitArray {
     handler.Offer(offered.NoSuchTool) -> "unknown_tool"
     handler.NeedsYes -> "needs_yes"
     handler.NotConnected -> "not_connected"
+    handler.SecretStoreAway(server:) -> {
+      report("the secret store does not give the key of server " <> server)
+      "secret_store_unavailable"
+    }
     handler.Caller(ports.CallUndecided)
     | handler.Offer(offered.Store(ports.StoreUnavailable)) -> "try_again"
     handler.Moved(server:) -> {

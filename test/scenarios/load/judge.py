@@ -79,10 +79,19 @@ select b.settled_micro, b.reserved_micro,
 from usage.budget b where account = 'local' and period = 'all'"""
 
 
+# A request counts in its period and, where the source has windows, in its day and month.
 SHARES = """(select count(*) from usage.share_total total full join (
-     select s.account, r.period, sum(case r.state when 'released' then 0
+     select s.account, w.period, sum(case r.state when 'released' then 0
        when 'settled' then c.cost_micro else r.maximum_micro end) as used
      from usage.share s join usage.reservation r on r.request_id = s.request_id
+     cross join lateral (
+       select r.period
+       union all
+       select v.period from (values
+         ('day/' || to_char(r.created_at at time zone 'UTC', 'YYYY-MM-DD')),
+         ('month/' || to_char(r.created_at at time zone 'UTC', 'YYYY-MM'))) v (period)
+       where to_regprocedure('usage.window_key(text, text, timestamptz)') is not null
+     ) w
      left join usage.charge c on c.request_id = r.request_id group by 1, 2
    ) found using (account, period)
    where total.used_micro is distinct from found.used)"""
