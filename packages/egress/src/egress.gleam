@@ -42,6 +42,10 @@ pub fn set(
   lists.set(tx, scope, hosts)
 }
 
+/// Adds a checked host only if this scope already has its own list. As for
+/// `set`, the caller authorizes and records the change in this transaction.
+pub const append = lists.append
+
 /// What one operation may reach: the list of the team of the conversation, or
 /// that of the company, narrowed by what each of the agents names. `None` is the
 /// whole ceiling of the operator.

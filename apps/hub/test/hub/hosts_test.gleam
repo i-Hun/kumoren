@@ -18,6 +18,7 @@ import hub/company_people
 import hub/config
 import hub/context.{type Context, Context, Conversations}
 import hub/launcher_setting
+import hub/openapi
 import hub/skills
 import hub/support.{type Turn}
 import identity
@@ -229,16 +230,20 @@ pub fn a_refused_connection_is_in_the_action_log_test() -> Nil {
   assert send(ctx, launcher, "denied", fields) == #(204, "")
   let odd = [#("sandbox", name), #("host", "a b/c")]
   assert send(ctx, launcher, "denied", odd) == #(204, "")
+  let unrecognized = [#("sandbox", name), #("host", "secretblob")]
+  assert send(ctx, launcher, "denied", unrecognized) == #(204, "")
   let entries =
     action_log_support.after(ctx.db, start)
     |> action_log_support.targeting("sandbox/" <> name)
-  let assert [first, second] = entries
+  let assert [first, second, third] = entries
   assert #(first.action.name, first.action.outcome)
     == #("sandbox.network", audit.Denied)
   assert dict.get(first.action.facts, "host")
     == Ok(audit.Code("evil.example.com"))
   let assert Ok(audit.Code("sha256:" <> _)) =
     dict.get(second.action.facts, "host")
+  let assert Ok(audit.Code("sha256:" <> _)) =
+    dict.get(third.action.facts, "host")
   assert send(ctx, launcher, "denied", [#("sandbox", name), #("x", "y")]).0
     == 422
 }
@@ -297,7 +302,11 @@ pub fn only_an_administrator_changes_a_list_test() -> Nil {
     })
     assert egress.find(db, scope) == Ok(Some(names))
     assert put(context, "sandbox-hosts", []) == #(204, "")
-    assert read("sandbox-hosts") == #(200, "{\"hosts\":[],\"may_change\":true}")
+    let assert #(200, body) = read("sandbox-hosts")
+    let shown = openapi.parse(body)
+    assert openapi.at(shown, ["hosts"]) == openapi.Array([])
+    assert openapi.at(shown, ["may_change"]) == openapi.Flag(True)
+    assert openapi.at(shown, ["runtime", "launcher"]) == openapi.Flag(False)
     assert reset(path) == #(204, "")
     assert reset("sandbox-hosts") == #(204, "")
     assert egress.find(db, scope) == Ok(None)

@@ -18,6 +18,18 @@ pub fn find(
   }
 }
 
+pub fn append(
+  tx: pog.Connection,
+  scope: String,
+  host: String,
+) -> Result(Option(List(String)), storage.Failure) {
+  use updated <- result.map(sql.append_host(tx, scope, host) |> failed)
+  case updated.rows {
+    [row, ..] -> Some(row.hosts)
+    [] -> None
+  }
+}
+
 pub fn set(
   db: pog.Connection,
   scope: String,

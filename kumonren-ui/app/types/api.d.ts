@@ -2736,7 +2736,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The hosts that sandboxes of teams without a list of their own may reach, for an administrator. */
+        /** The company host list and installation-wide sandbox activity, for an administrator. */
         get: {
             parameters: {
                 query?: never;
@@ -2746,7 +2746,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The list. */
+                /** @description The list and runtime diagnostics. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2757,6 +2757,7 @@ export interface paths {
                             hosts: string[] | null;
                             /** @description Whether the person is an administrator. */
                             may_change: boolean;
+                            runtime: components["schemas"]["SandboxRuntime"];
                         };
                     };
                 };
@@ -2834,7 +2835,39 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
-        post?: never;
+        /** Add a refused destination to the existing company list. Only an administrator may. Launcher and agent limits still hold. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AllowSandboxHost"];
+                };
+            };
+            responses: {
+                /** @description The list includes the host. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                404: components["responses"]["HostListHidden"];
+                409: components["responses"]["HostListConflict"];
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                422: components["responses"]["InvalidHostReport"];
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
         /** Remove the company list: all that the operator allows. */
         delete: {
             parameters: {
@@ -2888,8 +2921,8 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -2932,8 +2965,8 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -2986,15 +3019,50 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
-        post?: never;
+        /** Add a refused destination to this team's existing list, never creating an override. Only an administrator may. Launcher and agent limits still hold. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AllowSandboxHost"];
+                };
+            };
+            responses: {
+                /** @description The list includes the host. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                404: components["responses"]["HostListHidden"];
+                409: components["responses"]["HostListConflict"];
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                422: components["responses"]["InvalidHostReport"];
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
         /** Remove the list of the team: as for the company. */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
-                    team: components["parameters"]["Team"];
+                    /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+                    team: components["parameters"]["ManagedTeam"];
                 };
                 cookie?: never;
             };
@@ -9129,6 +9197,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AllowSandboxHost: {
+            /** @description Id of the network_denied action. */
+            event: number;
+            /** @description The exact destination shown for this event. */
+            host: string;
+        };
+        SandboxRuntime: {
+            /** @description Configured, not a health check. */
+            launcher: boolean;
+            /** @description Number of named images offered. */
+            images: number;
+            /** @description Number of named sizes offered. */
+            sizes: number;
+            /** @description Up to 50 recent installation events, newest first. A shared sandbox does not identify a team. */
+            events: {
+                id: number;
+                /** @description Recorded at, RFC 3339 UTC. */
+                at: string;
+                /** @enum {string} */
+                code: "network_denied" | "admitted" | "admission_denied" | "withdrawn" | "withdrawal_denied" | "finish_denied";
+                /** @enum {string|null} */
+                operation: "command" | "start" | "state" | "stop" | null;
+                /** @description Only an exact validated name from a network denial. */
+                host: string | null;
+            }[];
+        };
         Person: {
             /** @description As in the scope personal/<person>. */
             id: string;
@@ -9659,6 +9753,42 @@ export interface components {
                 };
             };
         };
+        /** @description Unknown team or not an administrator. */
+        HostListHidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "unknown_team";
+                };
+            };
+        };
+        /** @description No explicit list or the event does not identify this denied host. */
+        HostListConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "host_list_conflict";
+                };
+            };
+        };
+        /** @description Invalid event or exact host name. */
+        InvalidHostReport: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "invalid_body";
+                };
+            };
+        };
         /** @description invalid_form_key */
         InvalidFormKey: {
             headers: {
@@ -9720,6 +9850,8 @@ export interface components {
         Name: string;
         /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
         Team: string;
+        /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */
+        ManagedTeam: string;
         TaskId: string;
         /** @description Id of a memory record. */
         MemoryId: string;

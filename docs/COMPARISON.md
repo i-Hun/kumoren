@@ -83,7 +83,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Agent suggests a skill after work | no | partial | yes |  |
 | Memory the agent reads and writes, with search | yes | partial | yes |  |
 | Memory screen | yes | partial | yes |  |
-| Automatic personal wiki with dated sources and corrections | — | — | yes | #497 |
+| Self-updating personal wiki | — | — | yes | #497 |
 | Import from another platform | partial | partial | partial |  |
 
 - Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
@@ -97,7 +97,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Sandbox on Docker and Kubernetes, lasting disk | partial | partial | yes |  |
 | Image and size per agent | yes | partial | no | #287 t_a0843ce5 |
 | Egress rules per team and agent | partial | yes | yes |  |
-| Allow a refused host from the web | no | yes | no | none |
+| Allow a refused host from the web | no | yes | yes | Administrators, existing lists only |
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
@@ -122,7 +122,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
-| Agent runtime logs and diagnostics in the web | partial | yes | no | none |
+| Agent runtime logs and diagnostics in the web | partial | yes | partial | Recent sandbox events and configuration, not process output |
 | MCP servers managed in the web | yes | yes | yes |  |
 | Metrics, readiness, alerts | yes | partial | yes |  |
 | Traces over OTLP | yes | yes | yes |  |
@@ -161,7 +161,7 @@ Change a line here by a decision of the owner, then open an issue.
 - Passwords, social sign-in and SAML: the company provider signs people in.
 - Cloud sandbox providers and machine pools, Windows hosts: two drivers and a connected machine (#290) cover the need.
 - Other consumer messengers: the matrix lists the chat channels.
-- Client-side custom tools and a TypeScript SDK: an application offers tools as an MCP server and uses the OpenAPI file.
+- Client-side tools and TypeScript SDK: apps expose tools via MCP and use OpenAPI.
 - Browser and computer use: outside both products' default set.
 - Product theming and an in-app assistant that clicks the interface.
 - Backlog #75 offline install, #76 heavy compute, #77 knowledge layer, #78 experiment log, #131 conversation branches, #132 advisor model: neither product has them as a feature that Kumonren lacks, so the goal does not need them.
