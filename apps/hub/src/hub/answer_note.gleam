@@ -3,16 +3,22 @@
 //// so no model can leave it out.
 
 import approvals
+import audit
 import gleam/dict
+import gleam/dynamic/decode
 import gleam/json
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import hub/answer
+import hub/context.{type Context}
 import hub/held_call
 import hub/mcp/free_call
+import hub/model_receipt
+import hub/model_setting
 import hub/question_api
+import hub/reply
 import hub/send_record
 import mcp_plans
 import pog
@@ -48,6 +54,62 @@ pub fn lines(
     }),
   )
   list.append(list.map(lapses, lapse), list.flatten(allowed))
+}
+
+pub fn disclosure(
+  context: Context,
+  turn: String,
+  primary: String,
+) -> Result(List(String), Response) {
+  case model_setting.spare_for(context.additional_models, primary) {
+    None -> Ok([])
+    Some(_) -> {
+      use events <- result.try(
+        audit.events(context.db, turn)
+        |> result.map_error(fn(_) {
+          reply.problem("model_receipt_unavailable", 503)
+        }),
+      )
+      model_receipt.note(events, turn)
+      |> result.map_error(fn(_) { reply.defect("missing model reservation") })
+    }
+  }
+}
+
+/// Checked personal answers and comparisons are always objects. Only the
+/// hub can write this envelope: the checked original followed by the lines
+/// for the person. Neither replay nor context has to edit answer text.
+pub fn store(
+  original: String,
+  model: List(String),
+  notes: List(String),
+) -> String {
+  case model {
+    [] -> add(original, notes)
+    _ ->
+      json.array([original, ..list.append(model, notes)], json.string)
+      |> json.to_string
+  }
+}
+
+fn read(stored: String) -> #(String, List(String)) {
+  case stored {
+    "[" <> _ ->
+      case json.parse(stored, decode.list(decode.string)) {
+        Ok([original, line, ..rest]) -> #(original, [line, ..rest])
+        Ok(_) | Error(_) -> #(stored, [])
+      }
+    _ -> #(stored, [])
+  }
+}
+
+pub fn present(stored: String) -> String {
+  let #(original, lines) = read(stored)
+  add(original, lines)
+}
+
+pub fn original(stored: String) -> String {
+  read(stored).0
 }
 
 fn lapse(lapse: questions.Lapse) -> String {
@@ -97,8 +159,13 @@ pub fn as_the_engine_ended(
   lines: List(String),
 ) -> sessions.State {
   case state {
-    sessions.Done(answer:, private_draft:) ->
-      sessions.Done(remove(answer, lines), private_draft)
+    sessions.Done(answer:, private_draft:) -> {
+      let checked = case read(answer) {
+        #(body, []) -> remove(body, lines)
+        #(body, [_, ..]) -> body
+      }
+      sessions.Done(checked, private_draft)
+    }
     sessions.Running
     | sessions.Waiting
     | sessions.Stopping

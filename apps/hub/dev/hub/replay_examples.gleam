@@ -111,7 +111,7 @@ pub fn fixture(example: Example) -> #(List(history.Batch), List(replay.Reply)) {
   #(batches, replies)
 }
 
-fn event(entry: agent_loop.TurnEntry) -> history.Event {
+pub fn event(entry: agent_loop.TurnEntry) -> history.Event {
   let message = agent_loop.read_message(
     _,
     system: history.System,

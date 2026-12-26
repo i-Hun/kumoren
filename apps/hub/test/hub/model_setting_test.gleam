@@ -1,10 +1,12 @@
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
 import hub/config.{Invalid, Missing, TooLow}
 import hub/model_profile
 import hub/model_retry
+import hub/model_setting
 import hub/support
 import models
 
@@ -36,10 +38,25 @@ fn settings(id: String, model: String) -> List(#(String, String)) {
   ]
 }
 
-fn fast(
+pub fn fast(
   extra: List(#(String, String)),
 ) -> Result(config.Config, config.ConfigError) {
   read([#(additional, "FAST"), ..list.append(settings("FAST", "local"), extra)])
+}
+
+pub fn the_spare_must_name_one_additional_model_test() -> Nil {
+  let setting = "KUMONREN_MODEL_SPARE"
+  let assert Ok(on) = fast([#(setting, "local")])
+  let assert [spare] = on.additional_models
+  assert model_setting.spare_for(on.additional_models, support.model)
+    == Some(spare)
+  assert model_setting.spare_for(on.additional_models, "local") == None
+  list.each([[], [#(setting, "")]], fn(extra) {
+    let assert Ok(off) = fast(extra)
+    assert model_setting.spare_for(off.additional_models, support.model) == None
+  })
+  use name <- list.each([support.model, "FAST", "missing", "local,local"])
+  assert fast([#(setting, name)]) == Error(Invalid(setting))
 }
 
 pub fn every_model_keeps_its_own_profile_route_and_limits_test() -> Nil {

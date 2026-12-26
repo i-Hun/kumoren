@@ -9,6 +9,7 @@ import gleam/result
 import gleam/string
 import history
 import hub/answer
+import hub/answer_note
 import hub/context.{type Context}
 import hub/model_profile
 import models
@@ -217,16 +218,14 @@ pub fn snapshots(
   }
 }
 
-fn checked(
+pub fn checked(
   exchanges: List(#(Int, List(String), String)),
 ) -> List(#(Int, List(String), String)) {
   list.map(exchanges, fn(exchange) {
     let #(sequence, question, stored) = exchange
+    let original = answer_note.original(stored)
     // A comparison is itself structured content with checked citations.
-    let text = case answer.personal(stored) {
-      Ok(text) -> text
-      Error(_) -> stored
-    }
+    let text = answer.personal(original) |> result.unwrap(original)
     #(sequence, question, text)
   })
 }

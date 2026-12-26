@@ -10,6 +10,7 @@ import gleam/result
 import models/complete/billing
 import models/complete/handler
 import models/complete/retry
+import models/complete/series
 import models/domain
 import models/input as model_input
 import models/ports
@@ -38,8 +39,9 @@ fn answer() -> domain.Answer {
   )
 }
 
-fn command(route: String) -> handler.Command {
-  handler.Command(
+fn command(route: String) -> series.Command {
+  series.Command(
+    spare: None,
     request_id: "r-1",
     turn_id: "t-1",
     account: "a-1",
@@ -64,7 +66,7 @@ fn fake_meter(
       process.send(inbox, "reserve")
       reserve_result
     },
-    mark_sent: fn(_request_id) {
+    mark_sent: fn(_request_id, _) {
       process.send(inbox, "mark_sent")
       mark_sent_result
     },
@@ -143,6 +145,7 @@ pub fn calls_happen_in_one_order_test() -> Nil {
     )
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: billing.Charged(cost_micro: domain.cost_micro(
@@ -179,7 +182,7 @@ pub fn each_call_gets_the_exact_values_test() -> Nil {
         assert request.turn_request_limit == 12
         Ok(Nil)
       },
-      mark_sent: fn(request_id) {
+      mark_sent: fn(request_id, _) {
         assert request_id == "r-1"
         Ok(Nil)
       },
@@ -226,6 +229,7 @@ pub fn each_call_gets_the_exact_values_test() -> Nil {
   assert handle(meter, answers, provider, route, command("model-a"))
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a-2026",
         output: "hi",
         billing: billing.Charged(cost_micro: answer_costs),
@@ -245,7 +249,7 @@ pub fn a_saved_answer_is_replayed_without_reserve_or_send_test() -> Nil {
         process.send(inbox, "reserve")
         Ok(Nil)
       },
-      mark_sent: fn(_) {
+      mark_sent: fn(_, _) {
         process.send(inbox, "mark_sent")
         Ok(Nil)
       },
@@ -281,6 +285,7 @@ pub fn a_saved_answer_is_replayed_without_reserve_or_send_test() -> Nil {
   assert handle(meter, answers, provider, route, command("model-a"))
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a-2026",
         output: "saved",
         billing: billing.Charged(cost_micro: answer_costs),
@@ -346,6 +351,7 @@ pub fn a_failed_save_still_returns_and_settles_the_answer_test() -> Nil {
   assert handle(meter, answers, provider, route, command("model-a"))
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: billing.Charged(cost_micro: domain.cost_micro(
@@ -388,6 +394,7 @@ pub fn an_unusable_saved_answer_stays_held_on_replay_test() -> Nil {
   assert handle(meter, answers, provider, route, command("model-a"))
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: billing.Held(maximum_micro: maximum, reason: billing.NoUsage),
@@ -499,6 +506,7 @@ pub fn answer_without_usage_is_saved_and_held_test() -> Nil {
       )
       == Ok(
         handler.Completion(
+          route: "model-a",
           model: "model-a",
           output: "hi",
           billing: billing.Held(maximum_micro: maximum, reason: billing.NoUsage),
@@ -539,6 +547,7 @@ pub fn failed_settlement_keeps_the_hold_test() -> Nil {
       )
       == Ok(
         handler.Completion(
+          route: "model-a",
           model: "model-a",
           output: "hi",
           billing: billing.Held(
@@ -673,7 +682,7 @@ pub fn anything_but_text_and_tools_is_refused_before_money_test() -> Nil {
   let inbox: Subject(String) = process.new_subject()
   let meter = fake_meter(inbox, Ok(Nil), Ok(Nil), Ok(Nil))
   let provider = fake_provider(inbox, Ok(answer()))
-  let asked = handler.Command(..command("model-a"), input: refused)
+  let asked = series.Command(..command("model-a"), input: refused)
   assert handle(meter, empty_answers(inbox), provider, allowed_route(), asked)
     == Error(handler.InvalidInput)
   assert calls(inbox) == []
@@ -707,7 +716,7 @@ fn handle(
   answers: ports.Answers,
   provider: ports.Provider,
   route: domain.Route,
-  command: handler.Command,
+  command: series.Command,
 ) -> Result(handler.Completion, handler.Refusal) {
   handler.handle(
     meter,
@@ -733,7 +742,7 @@ fn recording_meter(
       process.send(inbox, "reserve " <> request.request_id)
       reserve_result
     },
-    mark_sent: fn(request_id) {
+    mark_sent: fn(request_id, _) {
       process.send(inbox, "mark_sent " <> request_id)
       mark_sent_result
     },
@@ -816,6 +825,7 @@ pub fn retries_get_their_own_ids_and_growing_pauses_test() -> Nil {
     )
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: billing.Charged(cost_micro: domain.cost_micro(
@@ -969,7 +979,7 @@ pub fn a_refused_second_reserve_sends_nothing_test() -> Nil {
         let assert Ok(result) = process.receive(reserves, within: 0)
         result
       },
-      mark_sent: fn(request_id) {
+      mark_sent: fn(request_id, _) {
         process.send(inbox, "mark_sent " <> request_id)
         Ok(Nil)
       },
@@ -1046,6 +1056,7 @@ pub fn a_retry_after_longer_than_the_pause_is_obeyed_test() -> Nil {
     )
     == Ok(
       handler.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: billing.Charged(cost_micro: domain.cost_micro(
@@ -1115,7 +1126,7 @@ pub fn each_attempt_shows_its_text_under_its_own_request_id_test() -> Nil {
       empty_answers(inbox),
       provider,
       allowed_route(),
-      handler.Command(..command("model-a"), show: Some(show)),
+      series.Command(..command("model-a"), show: Some(show)),
     )
   assert process.receive(shown, within: 0) == Ok(#("r-1", "text of r-1"))
   assert process.receive(shown, within: 0) == Ok(#("r-1/2", "text of r-1/2"))

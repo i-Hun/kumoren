@@ -157,7 +157,9 @@ pub type MeterError {
 pub type Meter {
   Meter(
     reserve: fn(Reserve) -> Result(Nil, MeterError),
-    mark_sent: fn(String) -> Result(Nil, MeterError),
+    /// Check the remaining time under the admission lock. If time ran out,
+    /// roll back the send and return the unsent reservation.
+    mark_sent: fn(String, Option(fn() -> Bool)) -> Result(Nil, MeterError),
     settle: fn(String, Usage) -> Result(Nil, MeterError),
     /// Milliseconds since the request of this id was sent.
     sent_age_ms: fn(String) -> Result(Int, MeterError),

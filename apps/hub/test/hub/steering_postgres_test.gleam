@@ -290,14 +290,15 @@ pub fn an_unsent_reservation_already_pins_the_input_test() -> Nil {
   let assert Ok([_, unread]) = sessions.read_session(ctx.turns, id)
   assert unread.correction == Some(sessions.Unread)
   assert journal(ctx, b) == []
-  assert old.mark_sent(key) == Error(models.admission_denied("claim_lost"))
+  assert old.mark_sent(key, None)
+    == Error(models.admission_denied("claim_lost"))
   // Nothing went out under the id, so its money is back. The new owner sends
   // under the next one.
   assert usage.release(usage.postgres(ctx.db), request_id: key)
     == Ok(usage.Repeated)
   assert reserve(ctx, b, key <> "/2") == Ok(usage.Done)
   let current = meter(ctx, b)
-  assert current.mark_sent(key <> "/2") == Ok(Nil)
+  assert current.mark_sent(key <> "/2", None) == Ok(Nil)
   assert pending(ctx, b) == []
 }
 
@@ -324,7 +325,8 @@ pub fn a_stopped_turn_returns_what_it_did_not_send_test() -> Nil {
     }
     False -> Nil
   }
-  assert old.mark_sent(key) == Error(models.admission_denied("turn_stopped"))
+  assert old.mark_sent(key, None)
+    == Error(models.admission_denied("turn_stopped"))
   assert usage.release(store, request_id: key) == Ok(usage.Repeated)
   // After the final event it is in the late series.
   let read = case finished {

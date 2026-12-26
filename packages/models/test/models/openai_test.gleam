@@ -15,6 +15,7 @@ import models
 import models/domain
 import models/input as model_input
 import models/ports
+import models/spare_test
 import shellout
 import simplifile
 
@@ -272,6 +273,38 @@ pub fn a_reply_without_usage_has_no_tokens_test() -> Nil {
   assert answer.input_tokens == 0
 }
 
+pub fn escaped_output_cannot_buy_a_retry_or_spare_test() -> Nil {
+  let seen = process.new_subject()
+  let body =
+    "{\"\\u0075sage\":{\"total_tokens\":8},\"\\u0063hoices\":[{\"message\":{\"content\":\"partial\"}}]}"
+  let port = serve(seen, 503, [], body, 0)
+  let assert Ok(primary) =
+    models.openai_provider(
+      url: local(port),
+      key: "secret-key",
+      timeout_ms: 5000,
+      effort: "",
+    )
+  let result = spare_test.with_http(primary)
+  assert count(seen, 0) == 1
+  assert result == Error(models.OutcomeUnknown("partial_reply", []))
+}
+
+pub fn an_error_status_with_output_is_not_a_refusal_test() -> Nil {
+  use body <- list.each([
+    reply,
+    "data: {\"choices\":[",
+    "{\"usage\":{\"total_tokens\":8}}",
+    "{\"error\":{\"message\":\"busy\",\"usage\":{}}}",
+    "{\"error\":{\"message\":\"busy\"},\"output\":[]}",
+    "{\"error\":",
+    "partial",
+  ])
+  let port = serve(process.new_subject(), 503, [], body, 0)
+  assert call(local(port), 5000)
+    == Error(ports.Interrupted(domain.Lost("partial_reply")))
+}
+
 /// A client that repeats a refused request would pay twice.
 pub fn a_refusal_is_sent_once_test() -> Nil {
   use #(status, headers, wait) <- list.each([
@@ -280,7 +313,9 @@ pub fn a_refusal_is_sent_once_test() -> Nil {
     #(307, [#("location", "/elsewhere")], domain.NotAsked),
   ])
   let seen = process.new_subject()
-  let port = serve(seen, status, headers, "secret-key", 0)
+  let body =
+    "{\"error\":{\"message\":\"secret-key\",\"type\":\"busy\",\"code\":null}}"
+  let port = serve(seen, status, headers, body, 0)
   assert call(local(port), 5000)
     == Error(ports.Interrupted(failure: domain.Refused(status:, wait:)))
   assert count(seen, 1500) == 1
@@ -593,7 +628,8 @@ pub fn a_whole_reply_keeps_its_rules_when_watched_test() -> Nil {
 
 pub fn a_refused_stream_is_read_as_any_refusal_test() -> Nil {
   let #(seen, shown) = #(process.new_subject(), process.new_subject())
-  let port = serve(seen, 429, [#("Retry-After", "2")], "secret", 0)
+  let body = "{\"error\":{\"message\":\"secret\"}}"
+  let port = serve(seen, 429, [#("Retry-After", "2")], body, 0)
   let wait = domain.AskedMs(2000)
   assert watched(local(port), 5000, shown)
     == Error(ports.Interrupted(domain.Refused(status: 429, wait:)))

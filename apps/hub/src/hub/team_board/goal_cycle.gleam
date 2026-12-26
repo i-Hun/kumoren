@@ -11,6 +11,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import hub/access
+import hub/answer_note
 import hub/team_board/cycles
 import hub/team_board/goal_verdict.{type Run, Run} as verdict
 import hub/team_board/settle
@@ -167,13 +168,14 @@ fn check(
       Some(verdict.by_command(turn_id, found))
     }
     task_goals.Judge -> {
-      let digest = shared.digest([answer])
+      let original = answer_note.original(answer)
+      let digest = shared.digest([original])
       let previous = list.first(before) |> option.from_result
       case option.then(previous, fn(cycle) { cycle.judged }) {
         // The same result again: it is not judged twice.
         Some(last) if last.evidence_digest == digest ->
           Ok(Some(task_goals.Judged(..last, turn_id:, judge_cost_micro: 0)))
-        Some(_) | None -> verdict.by_judge(run, turn_id, answer, digest)
+        Some(_) | None -> verdict.by_judge(run, turn_id, original, digest)
       }
     }
   })
@@ -251,7 +253,7 @@ fn no_progress(goal: Goal, before: List(Cycle), judged: Judged) -> Bool {
 }
 
 fn finish(run: Run, answer: String) -> Result(Nil, Problem) {
-  let answer = settle.clip(answer, result_limit)
+  let answer = settle.clip(answer_note.present(answer), result_limit)
   end(run, fn(claim_no) {
     tasks.finish(
       run.board.store,

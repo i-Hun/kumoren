@@ -5,8 +5,11 @@
 import ffi
 import gleam/bit_array
 import gleam/bool
+import gleam/dict
+import gleam/dynamic/decode
 import gleam/http/request.{type Request}
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -219,17 +222,52 @@ fn retry_after(headers: List(#(String, String))) -> domain.Wait {
   }
 }
 
+/// Accept only an empty body or a lone OpenAI error with scalar details.
+/// Decoding the keys also handles JSON escapes. Unknown fields, nested output,
+/// incomplete JSON and streams are not evidence that nothing was bought.
+fn refusal(body: String) -> Bool {
+  case body {
+    "" -> True
+    _ -> {
+      let details = decode.dict(decode.string, decode.optional(decode.string))
+      case json.parse(body, decode.dict(decode.string, details)) {
+        Error(_) -> False
+        Ok(fields) ->
+          case dict.to_list(fields) {
+            [#("error", error)] ->
+              case dict.get(error, "message") {
+                Ok(Some(message)) if message != "" ->
+                  list.all(dict.keys(error), fn(key) {
+                    list.contains(["message", "type", "code", "param"], key)
+                  })
+                _ -> False
+              }
+            _ -> False
+          }
+      }
+    }
+  }
+}
+
 /// Neither the body nor a header of a refusal leaves this module: a header is
 /// read only as `Retry-After`.
 fn read(response: ffi.HttpReply) -> Result(Reply, ports.Interrupted) {
   let #(status, headers, bytes) = response
-  use <- bool.lazy_guard(status != 200, fn() {
-    lost(domain.Refused(status:, wait: retry_after(headers)))
-  })
   use <- bool.guard(
     when: bit_array.byte_size(bytes) > reply.byte_limit,
     return: lost(domain.Lost("reply_too_large")),
   )
+  use <- bool.lazy_guard(status != 200, fn() {
+    // A gateway may wrap a partial or billable reply in an error status.
+    case bit_array.to_string(bytes) {
+      Error(Nil) -> lost(domain.Lost("invalid_reply"))
+      Ok(body) ->
+        case refusal(body) {
+          False -> lost(domain.Lost("partial_reply"))
+          True -> lost(domain.Refused(status:, wait: retry_after(headers)))
+        }
+    }
+  })
   reply.parse(bytes)
   |> result.replace_error(ports.Interrupted(domain.Lost("invalid_reply")))
 }

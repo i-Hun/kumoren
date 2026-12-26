@@ -7,6 +7,7 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import hub/answer_note
 import hub/approval_api
 import hub/context.{type Context}
 import hub/conversation_activity
@@ -373,7 +374,7 @@ fn state(state: sessions.State) -> List(#(String, json.Json)) {
     sessions.Stopped -> [#("state", json.string("stopped"))]
     sessions.Done(answer:, private_draft:) -> [
       #("state", json.string("done")),
-      #("answer", json.string(answer)),
+      #("answer", json.string(answer_note.present(answer))),
       #("private_draft", json.string(private_draft)),
     ]
     sessions.Failed(code:) -> [

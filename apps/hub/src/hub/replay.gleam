@@ -14,6 +14,7 @@ import gleam/result
 import gleam/string
 import history.{type Batch, CallStarted, ModelReply, Said, ToolResult}
 import hub/answer_note
+import hub/model_receipt
 import hub/replay/divergence.{type Divergence, Divergence}
 import hub/replay/input
 import hub/replay/run.{type Step, Ask, Execute, Save}
@@ -42,11 +43,11 @@ pub fn saved(
     |> result.replace_error(Divergence(0, divergence.JournalNotRead)),
   )
   use events <- result.try(
-    audit.events(db, turn_id)
+    model_receipt.journal(db, turn_id)
     |> result.replace_error(Divergence(0, divergence.SendsNotRead)),
   )
   let answers = models.postgres(db)
-  let sent = list.filter(events, fn(row) { row.event.kind == "usage.sent" })
+  let sent = model_receipt.sends(events, turn_id)
   let places =
     list.filter_map(sent, fn(row) {
       case dict.get(row.event.facts, "request_id") {
@@ -65,6 +66,21 @@ pub fn saved(
               // The hub pays for compaction outside the loop. Require a
               // receipt for this exact turn and key before excluding it.
               case string.starts_with(base, turn_id <> "/summary--") {
+                False if number == 0 -> {
+                  use primary <- result.map(
+                    model_receipt.primary(
+                      events,
+                      base,
+                      answer.route,
+                      answer.model,
+                    )
+                    |> result.replace_error(Divergence(
+                      row.sequence,
+                      divergence.OtherAnswer,
+                    )),
+                  )
+                  [Reply(base, primary, answer.output)]
+                }
                 False -> Ok([Reply(base, answer.model, answer.output)])
                 True -> {
                   let key = string.drop_start(base, string.length(turn_id) + 1)
@@ -79,7 +95,9 @@ pub fn saved(
             Ok(None) ->
               case
                 list.any(places, fn(other) {
-                  other.0 == base && other.1 > number
+                  other.0 == base
+                  && number != 0
+                  && { other.1 == 0 || other.1 > number }
                 })
               {
                 True -> Ok([])
@@ -100,9 +118,10 @@ pub fn saved(
   check(turn_id, batches, list.flatten(replies), terminal)
 }
 
-/// The request id of the caller and the number of the send in its series.
+/// Numeric sends start at one. Zero denotes the single terminal spare.
 fn place(id: String) -> #(String, Int) {
   case string.split(id, "/") {
+    [turn_id, key, "spare"] -> #(turn_id <> "/" <> key, 0)
     [turn_id, key, number] ->
       case int.parse(number) {
         Ok(number) -> #(turn_id <> "/" <> key, number)

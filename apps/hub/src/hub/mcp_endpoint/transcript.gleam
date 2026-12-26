@@ -10,6 +10,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/time/duration
 import gleam/time/timestamp.{type Timestamp}
+import hub/answer_note
 import hub/approval_api
 import hub/context.{type Context}
 import hub/question_api
@@ -152,7 +153,10 @@ fn state_fields(
     sessions.Stopping -> Ok(state("stopping"))
     sessions.Stopped -> Ok(state("stopped"))
     sessions.Done(answer:, ..) ->
-      Ok([#("answer", json.string(answer)), ..state("done")])
+      Ok([
+        #("answer", json.string(answer_note.present(answer))),
+        ..state("done")
+      ])
     sessions.Failed(code:) ->
       Ok([#("code", json.string(code)), ..state("failed")])
     sessions.Waiting -> {

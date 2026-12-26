@@ -31,7 +31,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 
 - Voice messages, spoken answers and images: competitors not compared.
 - Omnara cannot rename a conversation. Removing one hides it in Omnara and Kumonren.
-- Kumonren's phone tests do not cover the settings pages. Nobody can cancel or reorder a waiting message, and a conversation keeps its first model.
+- No phone tests for settings pages. Waiting messages cannot be cancelled or reordered; a conversation keeps its first model.
 - Chat channels are direct only.
 
 ## Agent loop, models, tools
@@ -43,8 +43,8 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Durable turns: journal, recovery, Stop, steering | yes | partial | yes |  |
 | Context compaction | yes | yes | yes | #397 |
 | Provider prompt cache | yes | partial | yes |  |
-| Several models, personal choice | yes | yes | yes |  |
-| Provider formats, key failover, reasoning effort | yes | partial | yes |  |
+| Several models, personal choice | yes | yes | yes; [spare](adr/0117-one-spare-model.md) | #495 |
+| Provider formats, key failover on the same model, reasoning effort | yes | partial | yes |  |
 | Web search and page reading | yes | partial | yes |  |
 | Shell and files in a sandbox | yes | yes | yes |  |
 | Background processes | yes | yes | yes |  |
@@ -133,7 +133,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Measured load of a large company | no | no | no | #217 t_bc079ba4 |
 | User and operator guide | yes | yes | yes |  |
 
-- Omnara budgets reset daily to monthly but are not per person. Kumonren's installation budget never resets.
+- Omnara budgets reset monthly, not per person; Kumonren's installation budget never resets.
 
 ## ADR-0047 rows
 

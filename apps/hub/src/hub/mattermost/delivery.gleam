@@ -11,6 +11,7 @@ import gleam/result
 import gleam/string
 import hub/access
 import hub/answer
+import hub/answer_note
 import hub/approval_api
 import hub/context.{type Context, type Mattermost}
 import hub/mattermost/attachments
@@ -169,6 +170,7 @@ fn turn_state(
           done(bot, message)
         }
         _, _ -> {
+          let answer = answer_note.present(answer)
           let text = answered(bot.api.surface, answer, private_draft)
           use Nil <- result.map(finish(text))
           use <- bool.guard(!spoken, Nil)

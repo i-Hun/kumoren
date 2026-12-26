@@ -37,7 +37,7 @@ fn meter(
       )
       reserving
     },
-    mark_sent: fn(_) {
+    mark_sent: fn(_, _) {
       process.send(steps, Sent)
       Ok(Nil)
     },

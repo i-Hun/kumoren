@@ -9,6 +9,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import models/complete/handler
 import models/complete/retry
+import models/complete/series
 import models/domain
 import models/input as model_input
 import models/ports
@@ -79,7 +80,7 @@ fn run(
         process.send(maxima, request.maximum_micro)
         reserve
       },
-      mark_sent: fn(_) { Ok(Nil) },
+      mark_sent: fn(_, _) { Ok(Nil) },
       settle: fn(_, _) { Ok(Nil) },
       sent_age_ms: fn(_) { Ok(0) },
     )
@@ -106,7 +107,8 @@ fn run(
       policy,
       ports.Timer(now_ms: fn() { 0 }, sleep: fn(_) { Nil }),
       route,
-      handler.Command(
+      series.Command(
+        spare: None,
         request_id: "r",
         turn_id: "t",
         account: "a",

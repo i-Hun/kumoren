@@ -163,6 +163,7 @@ fn complete_input(
     policy(),
     quiet_timer(),
     route,
+    spare: None,
     request_id: request_id,
     turn_id: turn_id,
     account: account,
@@ -282,6 +283,7 @@ pub fn answer_with_usage_is_charged_test() -> Nil {
   assert complete(meter, answers, provider, route, id, account, fresh("t"))
     == Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -373,6 +375,7 @@ pub fn a_saved_answer_is_replayed_without_another_send_test() -> Nil {
   let completed =
     Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -506,6 +509,7 @@ pub fn an_answer_saved_before_settlement_is_settled_at_the_replay_test() -> Nil 
   let completed =
     Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -550,6 +554,7 @@ pub fn another_input_under_the_same_request_id_is_reused_test() -> Nil {
   assert complete(meter, answers, provider, route, id, account, turn)
     == Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -608,6 +613,7 @@ pub fn an_answer_without_usage_is_saved_and_stays_held_test() -> Nil {
   let held =
     Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Held(
@@ -662,6 +668,7 @@ pub fn a_wrong_model_answer_is_saved_and_mismatches_again_test() -> Nil {
   let completed =
     Ok(
       models.Completion(
+        route: "model-a",
         model: "swapped-model",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -706,6 +713,7 @@ pub fn equal_requests_send_once_test() -> Nil {
   let completed =
     Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),
@@ -880,7 +888,7 @@ pub fn a_repeat_of_an_abandoned_send_has_its_own_reservation_test() -> Nil {
       turn_request_limit:,
     ))
     == Ok(Nil)
-  assert meter.mark_sent(id) == Ok(Nil)
+  assert meter.mark_sent(id, None) == Ok(Nil)
   let assert Ok(policy) =
     models.retry_policy(
       max_attempts: 3,
@@ -899,6 +907,7 @@ pub fn a_repeat_of_an_abandoned_send_has_its_own_reservation_test() -> Nil {
       policy,
       quiet_timer(),
       route,
+      spare: None,
       request_id: id,
       turn_id: turn,
       account:,
@@ -913,6 +922,7 @@ pub fn a_repeat_of_an_abandoned_send_has_its_own_reservation_test() -> Nil {
     )
     == Ok(
       models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: expected),

@@ -352,6 +352,9 @@ fn additional_models(
     use _ <- result.map(limits(model, prefix, budget_micro))
     [model, ..others]
   })
+  |> result.try(fn(models) {
+    model_setting.spare(get, first, models) |> result.map_error(problem)
+  })
   |> result.map(list.reverse)
 }
 

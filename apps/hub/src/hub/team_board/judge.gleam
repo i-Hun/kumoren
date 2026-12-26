@@ -86,6 +86,7 @@ pub fn ask(
           context.retry,
           context.timer,
           context.route,
+          spare: None,
           request_id: "goal/" <> turn_id,
           turn_id: judge_turn,
           account: hub.account,

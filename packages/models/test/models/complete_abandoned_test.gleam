@@ -9,6 +9,7 @@ import gleam/option.{None}
 import models/complete/billing
 import models/complete/handler
 import models/complete/retry
+import models/complete/series
 import models/domain
 import models/ports
 
@@ -46,7 +47,7 @@ fn meter(inbox: Subject(String), sent: List(#(String, Int))) -> ports.Meter {
       process.send(inbox, "reserve " <> request.request_id)
       Ok(Nil)
     },
-    mark_sent: fn(id) {
+    mark_sent: fn(id, _) {
       process.send(inbox, "mark_sent " <> id)
       case list.key_find(sent, id) {
         Ok(_) -> Error(ports.AlreadyRequested)
@@ -133,7 +134,8 @@ fn complete(
     policy,
     ports.Timer(now_ms: fn() { 0 }, sleep: fn(_) { Nil }),
     allowed_route(),
-    handler.Command(
+    series.Command(
+      spare: None,
       request_id: "r",
       turn_id: "t",
       account: "a",
@@ -151,6 +153,7 @@ fn complete(
 
 fn completion(retries: List(String)) -> handler.Completion {
   handler.Completion(
+    route: "model-a",
     model: "model-a",
     output: "hi",
     billing: billing.Charged(cost_micro: domain.cost_micro(
@@ -184,10 +187,10 @@ pub fn a_released_request_is_sent_under_the_next_id_test() -> Nil {
   let inbox = process.new_subject()
   let new = meter(inbox, [])
   let meter =
-    ports.Meter(..new, mark_sent: fn(id) {
+    ports.Meter(..new, mark_sent: fn(id, in_time) {
       case id {
         "r" -> Error(ports.AlreadyReleased)
-        _ -> new.mark_sent(id)
+        _ -> new.mark_sent(id, in_time)
       }
     })
   assert complete(inbox, meter, answers(inbox, []), 0)
@@ -203,10 +206,10 @@ pub fn an_old_settled_send_without_a_saved_answer_is_not_abandoned_test() -> Nil
   let inbox = process.new_subject()
   let original = meter(inbox, [#("r", longest_send_ms + 1)])
   let settled =
-    ports.Meter(..original, mark_sent: fn(id) {
+    ports.Meter(..original, mark_sent: fn(id, in_time) {
       case id {
         "r" -> Error(ports.AlreadySettled)
-        _ -> original.mark_sent(id)
+        _ -> original.mark_sent(id, in_time)
       }
     })
   assert complete(inbox, settled, answers(inbox, []), 0)
