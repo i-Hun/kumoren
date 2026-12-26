@@ -1,7 +1,7 @@
 //// Tests check every `/api/v1` route in `routes` against `docs/openapi.json`.
 
 import gleam/http.{type Method, Delete, Get, Post, Put}
-import gleam/http/request.{type Request as HttpRequest} as http_request
+import gleam/http/request.{type Request as HttpRequest}
 import gleam/http/response.{type Response as HttpResponse}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -39,6 +39,8 @@ import hub/teams_api
 import hub/triggers_api
 import hub/turn_events
 import hub/webhook/api as webhook_api
+import hub/wiki_api
+import hub/wiki_settings_api
 import hub/written_agents_api
 import mist
 import people.{type Person}
@@ -197,6 +199,13 @@ pub fn routes() -> List(Route) {
       ["teams", "{team}", "memories", "{id}"],
       Answer(memory_api.delete_of_team),
     ),
+    Route(Get, ["wiki", "settings"], Answer(wiki_settings_api.read)),
+    Route(Put, ["wiki", "settings"], Answer(wiki_settings_api.write)),
+    Route(Get, ["wiki", "pages"], Answer(wiki_api.index)),
+    Route(Post, ["wiki", "pages"], Answer(wiki_api.create)),
+    Route(Get, ["wiki", "pages", "{id}"], Answer(wiki_api.read)),
+    Route(Put, ["wiki", "pages", "{id}"], Answer(wiki_api.write)),
+    Route(Delete, ["wiki", "pages", "{id}"], Answer(wiki_api.delete)),
     Route(Get, ["written-agents"], Answer(written_agents_api.index)),
     Route(Get, ["agent-parts"], Answer(written_agents_api.parts)),
     Route(Get, ["agent-templates"], Answer(written_agents_api.templates)),
@@ -296,47 +305,6 @@ fn both_agents(
   ]
 }
 
-/// The handler of the server: a streaming route goes to Mist, every other
-/// request to `wisp_handler`.
-pub fn mist_handler(
-  wisp_handler: fn(HttpRequest(mist.Connection)) ->
-    HttpResponse(mist.ResponseData),
-  context: Context,
-) -> fn(HttpRequest(mist.Connection)) -> HttpResponse(mist.ResponseData) {
-  fn(request) {
-    case stream(http_request.path_segments(request)) {
-      Some(#(run, values)) -> run(request, context, values)
-      None -> wisp_handler(request)
-    }
-  }
-}
-
-fn stream(
-  segments: List(String),
-) -> Option(
-  #(
-    fn(HttpRequest(mist.Connection), Context, List(String)) ->
-      HttpResponse(mist.ResponseData),
-    List(String),
-  ),
-) {
-  case segments {
-    ["api", "v1", ..path] ->
-      list.find_map(routes(), fn(route) {
-        case route.run {
-          Stream(run) ->
-            values(route.path, path)
-            |> option.map(fn(values) { #(run, values) })
-            |> option.to_result(Nil)
-          Answer(_) | AboutCaller(_) | ForPrograms(_) | WithoutSession(_) ->
-            Error(Nil)
-        }
-      })
-      |> option.from_result
-    _ -> None
-  }
-}
-
 /// `path` is what follows `/api/v1`. No answer is for a cache.
 pub fn handle(
   request: Request,
@@ -387,8 +355,11 @@ fn serve(
   }
 }
 
-/// What the path has in the places of the template, if it fits.
-fn values(template: List(String), path: List(String)) -> Option(List(String)) {
+/// Returns the values of the placeholders in order if the path matches the template.
+pub fn values(
+  template: List(String),
+  path: List(String),
+) -> Option(List(String)) {
   case template, path {
     [], [] -> Some([])
     ["{" <> _, ..template], [value, ..path] ->

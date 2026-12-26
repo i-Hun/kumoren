@@ -54,6 +54,7 @@ triggers = { path = "../../packages/triggers" }
 usage = { path = "../../packages/usage" }
 webhooks = { path = "../../packages/webhooks" }
 wisp = ">= 2.2.2 and < 3.0.0"
+wiki = { path = "../../packages/wiki" }
 
 [dev_dependencies]
 gleeunit = ">= 1.11.0 and < 2.0.0"
