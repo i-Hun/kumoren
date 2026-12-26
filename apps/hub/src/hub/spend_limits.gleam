@@ -2,7 +2,7 @@
 //// warning before one is reached. Only an administrator changes a limit; a lead
 //// sees that of their team (ADR-0105). A change and its entry in the action log
 //// are stored together. A person or a team may have three limits: of all time,
-//// of each day and of each month, both of UTC (ADR-0110).
+//// of each day and of each month, both of UTC (ADR-0116).
 
 import audit
 import gleam/dict.{type Dict}
