@@ -5176,6 +5176,11 @@ export interface paths {
                             /** @description False: a run starts only while the person has a browser signed in, until they let Kumonren work while they are away. */
                             works_while_away: boolean;
                             triggers: {
+                                /**
+                                 * @description Where the result goes besides the conversation.
+                                 * @enum {string}
+                                 */
+                                report: "kept" | "chat" | "chat_if_news";
                                 id: string;
                                 name: string;
                                 prompt: string;
@@ -5245,6 +5250,11 @@ export interface paths {
                         cron?: string | null;
                         /** @description The IANA zone of the clock of cron, such as Europe/Berlin. */
                         zone?: string | null;
+                        /**
+                         * @description kept, the default: the result stays in its conversation. chat: it also goes to the chat of the person. chat_if_news: it goes there unless the agent answers that there is nothing to report.
+                         * @enum {string}
+                         */
+                        report?: "kept" | "chat" | "chat_if_news";
                     };
                 };
             };
@@ -5277,7 +5287,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description too_many_triggers, no_sandbox, events_off */
+                /** @description too_many_triggers, no_sandbox, events_off; for a report to the chat, no_chat or chat_not_linked */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5285,13 +5295,13 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "too_many_triggers" | "no_sandbox" | "events_off";
+                            error: "too_many_triggers" | "no_sandbox" | "events_off" | "no_chat" | "chat_not_linked";
                         };
                     };
                 };
                 413: components["responses"]["TooLarge"];
                 415: components["responses"]["UnsupportedType"];
-                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter */
+                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter, invalid_report */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5299,7 +5309,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script" | "invalid_filter";
+                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script" | "invalid_filter" | "invalid_report";
                         };
                     };
                 };
@@ -5480,6 +5490,13 @@ export interface paths {
                                 conversation?: string;
                                 /** @description Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted. */
                                 note?: string;
+                                /**
+                                 * @description The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report.
+                                 * @enum {string}
+                                 */
+                                delivery?: "waiting" | "delivered" | "quiet" | "failed";
+                                /** @description Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked or joined_a_working_turn. */
+                                delivery_note?: string;
                             }[];
                         };
                     };

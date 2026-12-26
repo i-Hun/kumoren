@@ -32,3 +32,37 @@ const notes: Record<string, string> = {
 export function noteText(note: string): string {
   return notes[note] ?? note
 }
+
+/** Where its results go besides the conversation; nothing when they stay there. */
+export function reportText(trigger: Trigger): string {
+  if (trigger.report === 'chat') return 'Results also go to your chat.'
+  if (trigger.report === 'chat_if_news') {
+    return 'Results go to your chat when there is something to report.'
+  }
+  return ''
+}
+
+const deliveryNotes: Record<string, string> = {
+  not_sent: 'The chat did not take it.',
+  waits_for_you: 'Write to the bot, so that it may answer.',
+  no_chat: 'This hub has no chat bot.',
+  chat_not_linked: 'Your chat account is not linked.',
+  joined_a_working_turn: 'It joined work that was running in the conversation.',
+}
+
+/** What became of the result on its way to the chat. */
+export function deliveryText(run: TriggerRun): string {
+  const why = run.delivery_note ? ` ${deliveryNotes[run.delivery_note] ?? run.delivery_note}` : ''
+  switch (run.delivery) {
+    case 'waiting':
+      return `Not in your chat yet.${why}`
+    case 'delivered':
+      return 'In your chat.'
+    case 'quiet':
+      return 'Nothing to report.'
+    case 'failed':
+      return `Not sent to your chat.${why}`
+    default:
+      return ''
+  }
+}

@@ -9,9 +9,9 @@ import cli/follow
 import cli/help
 import cli/hub.{type Hub}
 import cli/sign_in
+import cli/submit
 import cli/view
-import gleam/bit_array
-import gleam/crypto
+import cli/workspace
 import gleam/dynamic/decode.{type Decoder}
 import gleam/io
 import gleam/json
@@ -42,9 +42,11 @@ pub fn run(command: Command) -> exit.Code {
         }
         Error(failure) -> not_signed(failure)
       }
-    command.Send(place, text, request_key, then, output) -> {
+    command.Snapshot(root) -> local(workspace.snapshot(root))
+    command.Rollback(root, id) -> local(workspace.rollback(root, id))
+    command.Send(place, text, project, request_key, then, output) -> {
       use hub <- connected
-      send(hub, place, text, request_key, then, output)
+      submit.send(hub, place, text, project, request_key, then, output)
     }
     command.Watch(place, output) -> {
       use hub <- connected
@@ -73,6 +75,19 @@ pub fn run(command: Command) -> exit.Code {
     command.Spend(output) -> {
       use hub <- connected
       spend(hub, output)
+    }
+  }
+}
+
+fn local(outcome: Result(String, workspace.Failure)) -> exit.Code {
+  case outcome {
+    Ok(text) -> {
+      io.println(view.clean(text))
+      exit.Success
+    }
+    Error(why) -> {
+      io.println_error(view.clean(workspace.describe(why)))
+      exit.Refused
     }
   }
 }
@@ -106,50 +121,6 @@ fn connected(next: fn(Hub) -> Result(exit.Code, hub.Failure)) -> exit.Code {
           }
       }
   }
-}
-
-fn send(
-  hub: Hub,
-  place: Place,
-  text: String,
-  request_key: Option(String),
-  then: command.Follow,
-  output: Output,
-) -> Result(exit.Code, hub.Failure) {
-  let key = option.lazy_unwrap(request_key, new_key)
-  let body = json.to_string(json.object([#("text", json.string(text))]))
-  let headers = [#("idempotency-key", key)]
-  let sent = fn() { hub.call(hub, api.Send(place), body, headers) }
-  // A repeat with the same key stores nothing twice.
-  let first = sent()
-  let answer = case first {
-    Error(failure) ->
-      case hub.is_passing(failure) {
-        True -> sent()
-        False -> first
-      }
-    Ok(_) -> first
-  }
-  use answer <- result.try(answer)
-  use sequence <- result.try(hub.read(
-    answer,
-    decode.at(["sequence"], decode.int),
-    "a stored message",
-  ))
-  case then {
-    command.Follow -> follow.turn(hub, place, follow.AnswerTo(sequence), output)
-    command.NoWait -> {
-      case output {
-        command.Json -> io.println(answer)
-        command.Text -> io.println("Sent.")
-      }
-      Ok(exit.Success)
-    }
-  }
-}
-
-fn new_key() -> String {
-  "cli-" <> bit_array.base16_encode(crypto.strong_random_bytes(16))
 }
 
 fn messages(

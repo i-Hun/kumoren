@@ -166,6 +166,7 @@ pub fn a_trigger_cannot_search_even_when_it_joins_a_claimed_turn_test() -> Nil {
       Some(name),
       triggers.once(now - 5),
       None,
+      triggers.kept,
     )
   let assert Ok(_) =
     triggers.create(db, person_id: people.local_user.id, draft:, now: now - 9)

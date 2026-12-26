@@ -55,6 +55,39 @@ pub type Check {
   Token(header: String)
 }
 
+/// Where the result of a run goes besides its conversation.
+pub type Report {
+  /// Nowhere else.
+  Kept
+  /// To the chat of the person.
+  Chat
+  /// To the chat, unless the agent says that there is nothing to report.
+  ChatIfNews
+}
+
+/// The word that the store and the API hold.
+pub fn report_name(report: Report) -> String {
+  case report {
+    Kept -> "kept"
+    Chat -> "chat"
+    ChatIfNews -> "chat_if_news"
+  }
+}
+
+/// No report has this name.
+pub type UnknownReport {
+  UnknownReport
+}
+
+pub fn report_named(name: String) -> Result(Report, UnknownReport) {
+  case name {
+    "kept" -> Ok(Kept)
+    "chat" -> Ok(Chat)
+    "chat_if_news" -> Ok(ChatIfNews)
+    _ -> Error(UnknownReport)
+  }
+}
+
 /// Which events start a run: those whose JSON body has one of these values in
 /// this field. The field is named by the keys that lead to it, with dots, such
 /// as `object_attributes.action`.
@@ -77,6 +110,7 @@ pub type Draft {
     /// A command that runs before the model. The model is called only when it
     /// does not end with 0.
     script: Option(String),
+    report: Report,
   )
 }
 

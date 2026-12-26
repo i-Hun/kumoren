@@ -7,6 +7,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import pog
 import storage
+import triggers/domain
 import triggers/runs/sql
 
 /// A run that waits, with what its trigger says.
@@ -28,12 +29,25 @@ pub type Waiting {
     /// What another program sent, none for a run of a time.
     event: Option(String),
     script: Option(String),
+    report: domain.Report,
   )
+}
+
+/// What the delivery of a run needs from its trigger.
+pub type Reported {
+  Reported(name: String, report: domain.Report, team: Option(String))
 }
 
 /// A run as it is stored. An empty text stands for none.
 pub type Row {
-  Row(planned_at: Int, state: String, note: String, conversation: String)
+  Row(
+    planned_at: Int,
+    state: String,
+    note: String,
+    conversation: String,
+    delivery: String,
+    delivery_note: String,
+  )
 }
 
 pub fn waiting(db: pog.Connection) -> Result(List(Waiting), storage.Failure) {
@@ -55,6 +69,7 @@ pub fn waiting(db: pog.Connection) -> Result(List(Waiting), storage.Failure) {
     conversation: given(row.conversation),
     event: given(row.event),
     script: given(row.script),
+    report: domain.report_named(row.report) |> result.unwrap(domain.Kept),
   )
 }
 
@@ -65,8 +80,19 @@ pub fn end(
   state: String,
   note: String,
   conversation: String,
+  delivery: String,
+  delivery_note: String,
 ) -> Result(Nil, storage.Failure) {
-  sql.end_run(db, trigger_id, slot, state, note, conversation)
+  sql.end_run(
+    db,
+    trigger_id,
+    slot,
+    state,
+    note,
+    conversation,
+    delivery,
+    delivery_note,
+  )
   |> result.replace(Nil)
   |> result.map_error(storage.failure)
 }
@@ -85,7 +111,56 @@ pub fn history(
     state: row.state,
     note: row.note,
     conversation: row.conversation,
+    delivery: row.delivery,
+    delivery_note: row.delivery_note,
   )
+}
+
+pub fn set_delivery(
+  db: pog.Connection,
+  trigger_id: String,
+  slot: Int,
+  delivery: String,
+  note: String,
+) -> Result(Nil, storage.Failure) {
+  sql.set_delivery(db, trigger_id, slot, delivery, note)
+  |> result.replace(Nil)
+  |> result.map_error(storage.failure)
+}
+
+/// For how many seconds sends have not worked, 0 for a run that is gone.
+pub fn failing(
+  db: pog.Connection,
+  trigger_id: String,
+  slot: Int,
+  note: String,
+) -> Result(Int, storage.Failure) {
+  use returned <- result.map(
+    sql.failing(db, trigger_id, slot, note)
+    |> result.map_error(storage.failure),
+  )
+  case returned.rows {
+    [row, ..] -> row.seconds
+    [] -> 0
+  }
+}
+
+pub fn reported(
+  db: pog.Connection,
+  trigger_id: String,
+) -> Result(Option(Reported), storage.Failure) {
+  use returned <- result.map(
+    sql.report_of(db, trigger_id) |> result.map_error(storage.failure),
+  )
+  case returned.rows {
+    [] -> None
+    [row, ..] ->
+      Some(Reported(
+        name: row.name,
+        report: domain.report_named(row.report) |> result.unwrap(domain.Kept),
+        team: given(row.team),
+      ))
+  }
 }
 
 pub fn bind(
@@ -117,7 +192,7 @@ pub fn scripts(
 
 pub fn drop_old(
   db: pog.Connection,
-  older_than_seconds: Int,
+  older_than_seconds older_than_seconds: Int,
 ) -> Result(Int, storage.Failure) {
   sql.delete_old(db, older_than_seconds)
   |> result.map(fn(returned) { returned.count })

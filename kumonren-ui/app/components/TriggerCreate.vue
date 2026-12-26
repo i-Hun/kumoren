@@ -31,6 +31,7 @@ const values = ref('')
 const team = ref(personal)
 const conversation = ref(fresh)
 const script = ref('')
+const report = ref<'kept' | 'chat' | 'chat_if_news'>('kept')
 const lost = ref(false)
 
 const kinds: { value: typeof kind.value; label: string }[] = [
@@ -42,6 +43,11 @@ const checks: { value: typeof check.value; label: string }[] = [
   { value: 'standard', label: 'Signed as Standard Webhooks' },
   { value: 'signed', label: 'HMAC-SHA256 of the body in a header' },
   { value: 'token', label: 'The secret itself in a header' },
+]
+const reports: { value: typeof report.value; label: string }[] = [
+  { value: 'kept', label: 'Only to its conversation' },
+  { value: 'chat', label: 'To my chat too' },
+  { value: 'chat_if_news', label: 'To my chat when there is something to report' },
 ]
 const teams = computed(() => [
   { label: personal, value: personal },
@@ -87,6 +93,7 @@ function body(): Body {
     team: chosenTeam.value,
     conversation: conversation.value === fresh ? null : conversation.value,
     script: script.value.trim() === '' ? null : script.value,
+    ...(report.value !== 'kept' && { report: report.value }),
     // The field holds the time of the clock here.
     ...(kind.value === 'once' && { at: new Date(at.value).toISOString() }),
     ...(kind.value === 'cron' && { cron: cron.value.trim(), zone: zone.value.trim() }),
@@ -176,6 +183,9 @@ async function create() {
       </UFormField>
       <UFormField label="Conversation">
         <USelect v-model="conversation" :items="places" aria-label="Conversation" class="w-full" />
+      </UFormField>
+      <UFormField label="Result" help="The chat is the bot that you linked your account to.">
+        <USelect v-model="report" :items="reports" aria-label="Result" class="w-full" />
       </UFormField>
       <UFormField
         label="Command to run first"

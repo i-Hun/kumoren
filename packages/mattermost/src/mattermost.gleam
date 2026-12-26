@@ -45,8 +45,7 @@ pub type Failure =
 pub type Message =
   ports.Message
 
-/// The question that the person saw last for a post, and the digest of the
-/// action it asks for.
+/// The question shown last for a post, and the digest of its action.
 pub type Card =
   ports.Card
 
@@ -102,8 +101,7 @@ pub fn issue_code_for(
   accounts.issue(store, person_id, ttl_seconds)
 }
 
-/// The person that the account belongs to now, `None` for a wrong or old code:
-/// code and account.
+/// Code and account; who is linked now, `None` for a wrong or old code.
 pub const link = store.link
 
 /// `None` for an account that nobody linked.
@@ -171,6 +169,9 @@ pub const release = store.release
 /// A pass of one hub at a time over the chat.
 pub const alone = store.alone
 
+/// Account and direct channel of a linked person.
+pub const chat_of = store.chat_of
+
 /// What `restored` did.
 pub type Restored {
   Restored(codes: Int, links: Int, posts: Int)
@@ -191,9 +192,8 @@ pub fn restored(
   })
 }
 
-/// The floor of the last restore in milliseconds, 0 without one. A post written
-/// more than the overlap before it must not be read, also when it was edited
-/// since.
+/// The floor of the last restore in milliseconds, 0 without one. Nothing written
+/// over the overlap before it is read, also when it was edited since.
 pub const floor = store.floor
 
 /// What a person asks for in a direct message.
