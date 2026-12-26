@@ -388,6 +388,25 @@ pub fn an_import_that_stops_leaves_nothing_test() -> Nil {
     == Error(run.ModelNotSet)
 }
 
+pub fn an_import_cannot_close_a_card_that_requires_evidence_test() -> Nil {
+  use db <- support.with_database
+  use <- forgetting_the_floor(db)
+  use admin <- company_people.with_administrator(db)
+  let team = company_people.team_of(db, admin, people.local_user.id)
+  let card =
+    json.object([
+      #("id", json.string("closed")),
+      #("team", json.string(team)),
+      #("title", json.string("Export")),
+      #("body", json.string("[evidence-required]\nInclude totals")),
+      #("assignee", json.string("agent")),
+      #("status", json.string("done")),
+    ])
+  let done = import_file(db, support.fresh("old-"), [#("tasks", [card])])
+  assert fates(done, report.Tasks) == #(0, 0, 1)
+  assert board(db, team) == []
+}
+
 pub fn only_the_documented_file_is_read_test() -> Nil {
   let read = fn(sections) { file.read(text("old", sections)) }
   let assert Ok(_) = read([])

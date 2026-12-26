@@ -11,6 +11,7 @@ const id = String(route.params.task)
 const api = useHub()
 const session = useSessionStore()
 const task = ref<Schemas['BoardTaskWithBody']>()
+const evidenceRequired = computed(() => !!task.value && hasEvidenceRequirement(task.value.body))
 const attempts = ref<Schemas['Attempt'][]>([])
 const run = ref<{ conversation: string; state: string; started_by: string } | null>(null)
 const others = ref<Schemas['BoardTask'][]>([])
@@ -59,7 +60,6 @@ async function reload() {
   await loadOthers()
 }
 
-const answers = { accepted: 'accepted', sent_back: 'sent back', unblocked: 'unblocked' }
 const reasons = { needs_input: 'needs input', no_access: 'no access', transient: 'a passing fault' }
 
 useHead({ title: () => `${task.value?.title ?? 'Task'} · Kumonren` })
@@ -93,7 +93,9 @@ useWhenSignedIn(reload)
                 }}</span>
               </span>
             </p>
-            <p class="max-w-prose wrap-anywhere whitespace-pre-wrap">{{ task.body }}</p>
+            <p v-if="!evidenceRequired" class="max-w-prose wrap-anywhere whitespace-pre-wrap">
+              {{ task.body }}
+            </p>
             <p v-if="run" class="text-sm wrap-anywhere text-muted">
               Latest run of the agent: {{ run.state }}, conversation {{ run.conversation }}, started
               by
@@ -118,8 +120,22 @@ useWhenSignedIn(reload)
               Approving an action is not accepting the result.
             </p>
           </AskingPanel>
+          <PageSection v-if="evidenceRequired" title="Evidence required">
+            <h3 class="font-semibold">Acceptance criteria</h3>
+            <p
+              v-if="task.body.length > evidenceMarker.length"
+              class="max-w-prose wrap-anywhere whitespace-pre-wrap"
+            >
+              {{ task.body.slice(evidenceMarker.length).trim() }}
+            </p>
+            <p v-if="goal?.plan.criterion" class="max-w-prose wrap-anywhere whitespace-pre-wrap">
+              {{ goal.plan.criterion }}
+            </p>
+            <TaskAttempts v-if="attempts.length" :attempts="attempts" evidence-required />
+          </PageSection>
           <TaskActions
             :team="team"
+            :evidence-required="evidenceRequired"
             :task="task"
             :others="others"
             :run="run?.state ?? null"
@@ -139,27 +155,8 @@ useWhenSignedIn(reload)
               :cost="goal.cost"
             />
           </template>
-          <PageSection v-if="attempts.length" title="Attempts">
-            <div class="divide-y divide-default border-y border-default">
-              <article v-for="attempt in attempts" :key="attempt.revision" class="space-y-1 py-2.5">
-                <h3 class="font-semibold">
-                  Revision {{ attempt.revision }} by
-                  {{ assigneeName(attempt.who, session.person?.id) }}
-                  <UBadge v-if="attempt.answer">
-                    {{ answers[attempt.answer] }}
-                  </UBadge>
-                </h3>
-                <p v-if="attempt.result !== null" class="wrap-anywhere whitespace-pre-wrap">
-                  {{ attempt.result }}
-                </p>
-                <p
-                  v-if="attempt.note !== null"
-                  class="wrap-anywhere whitespace-pre-wrap text-muted"
-                >
-                  Note: {{ attempt.note }}
-                </p>
-              </article>
-            </div>
+          <PageSection v-if="!evidenceRequired && attempts.length" title="Attempts">
+            <TaskAttempts :attempts="attempts" />
           </PageSection>
         </template>
       </div>

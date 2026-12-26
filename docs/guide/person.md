@@ -61,14 +61,7 @@ Ask your personal agent to remember something, and it can find it in later conve
 
 ## Team board
 
-A team lead or administrator adds people to a team under **Teams**. Each team has a board.
-
-1. **New task:** a title, what to do, and who does it: a member or the agent.
-2. For the agent choose the mode. **Classic** is one turn. **Goal** works until a check passes: you give the criterion and, if you like, a command, a cycle limit, a budget and a deadline ([ADR-0076](../adr/0076-classic-and-goal-cards.md)).
-3. **Waits for** holds a task back until others are done.
-4. **Start** it, or **Schedule** it for later.
-
-A task in review waits for a person: **Accept** it, or **Send back** with what to change. Where agents ask nothing, a task of an agent ends without review.
+Under **Teams**, [create a task](task-evidence.md) for a member or an agent. Select **Require evidence** to block review until the agent supplies test output or a link. Compare it with the criteria, then **Accept** or **Send back** with a note.
 
 ## Spend
 

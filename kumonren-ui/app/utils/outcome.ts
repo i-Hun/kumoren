@@ -116,6 +116,8 @@ const texts: Record<string, string> = {
   unknown_server: 'There is no such service, or it is not for you.',
   no_public_address: 'The hub does not know its own address. Tell whoever runs Kumonren.',
   unknown_task: 'There is no such task on this board.',
+  invalid_evidence_review:
+    'Evidence requires an agent task with human review. Remove the requirement or ask your administrator to enable human review.',
   not_allowed: 'The task does not allow this as it is now.',
   stale_claim: 'Somebody else moved the task on meanwhile.',
   cycle: 'A task cannot wait for itself, also not through other tasks.',

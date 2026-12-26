@@ -13,6 +13,7 @@ import gleam/string
 import hub/access
 import hub/access_record
 import hub/previous_result
+import hub/task_evidence as evidence
 import hub/team_board/shared.{type Board, type Problem}
 import rights
 import sessions
@@ -35,6 +36,9 @@ pub fn run(
   seen: Int,
 ) -> Result(tasks.Outcome, Problem) {
   let by_agent = task.assignee == Some(shared.agent)
+  use _ <- result.try(
+    evidence.check_review(task.body, task.acceptance) |> shared.refusable,
+  )
   use <- bool.guard(
     !by_agent && task.assignee != Some(person_id),
     Error(shared.NotAssignee),
@@ -72,6 +76,15 @@ pub fn run(
         attempts,
       ))
       use <- bool.guard(active, Error(shared.Refused(tasks.NotAllowed)))
+      // Creation can stop after saving the card but before saving its goal.
+      // Leave the revision untouched so the same create can finish the plan.
+      use _ <- result.try(case evidence.required(task.body) {
+        False -> Ok(Nil)
+        True -> {
+          use has_goal <- result.try(shared.is_goal(board, task.task_id))
+          evidence.check_criteria(task.body, has_goal) |> shared.refusable
+        }
+      })
       use lease <- result.try(claim(board, task, seen, worker_id))
       case by_agent {
         True ->
@@ -259,8 +272,16 @@ fn message(
       "\n\nThe result is checked against this criterion:\n" <> goal.criterion
     None -> ""
   }
-  { task.title <> "\n\n" <> clip(task.body, body_limit) <> goal <> sent_back }
-  |> clip(message_limit)
+  let opening = case evidence.criteria(task.body) {
+    None -> task.title <> "\n\n" <> clip(task.body, body_limit)
+    Some(criteria) ->
+      clip(task.title, 1000)
+      <> "\n\n"
+      <> evidence.instruction
+      <> "\n\n"
+      <> clip(criteria, body_limit)
+  }
+  clip(opening <> goal <> sent_back, message_limit)
 }
 
 fn section(label: String, text: option.Option(String)) -> String {

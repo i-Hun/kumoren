@@ -11,9 +11,11 @@ import gleam/otp/actor
 import gleam/otp/supervision
 import gleam/result
 import gleam/string
+import hub/answer
 import hub/context.{type Context}
 import hub/guard
 import hub/split_parts
+import hub/task_evidence as evidence
 import hub/team_board/cycles
 import hub/team_board/shared.{type Board, type Problem, Agent, Person}
 import sessions
@@ -91,17 +93,7 @@ fn follow(
       use goal <- result.try(shared.is_goal(board, task_id))
       case goal {
         True -> keep_lease(board, task_id, attempt.claim_no)
-        False -> {
-          let answer = clip(answer, result_limit)
-          use claim_no <- end
-          tasks.finish(
-            board.store,
-            board_id:,
-            task_id:,
-            claim_no:,
-            result: Some(answer),
-          )
-        }
+        False -> finish(board, task, attempt, answer)
       }
     }
     sessions.Failed(code:) -> {
@@ -136,6 +128,53 @@ fn follow(
     sessions.Running | sessions.Waiting | sessions.Stopping ->
       keep_lease(board, task_id, attempt.claim_no)
   }
+}
+
+/// Both a classic turn and a passed goal submit exactly the text the reviewer
+/// will see. Check after clipping: evidence outside the stored result is lost.
+pub fn finish(
+  board: Board,
+  task: tasks.Task,
+  attempt: task_assignments.Attempted,
+  stored: String,
+) -> Result(Nil, Problem) {
+  let required = evidence.required(task.body)
+  let text = case required {
+    True -> answer.personal(stored) |> result.unwrap(stored)
+    False -> stored
+  }
+  let text = clip(text, result_limit)
+  let board_id = shared.id(board)
+  let task_id = task.task_id
+  let missing =
+    required
+    && {
+      task.acceptance != task_assignments.needs_review
+      || string.contains(text, "\u{0000}")
+      || !evidence.present(text)
+    }
+  end_attempt(board, task, attempt, fn(claim_no) {
+    case missing {
+      True ->
+        tasks.block(
+          board.store,
+          board_id:,
+          task_id:,
+          claim_no:,
+          reason: tasks.NeedsInput,
+          note: "Unblock and start again. " <> evidence.instruction,
+        )
+      False ->
+        tasks.finish(
+          board.store,
+          board_id:,
+          task_id:,
+          claim_no:,
+          result: Some(text),
+        )
+    }
+  })
+  |> result.replace(Nil)
 }
 
 fn keep_lease(

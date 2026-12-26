@@ -14,6 +14,7 @@ import hub/platform_import/part.{
   type Part, type People, type Reason, type Stopped, Part, Reason, Stopped,
 }
 import hub/platform_import/report.{LeftOut, Moved, Present}
+import hub/task_evidence as evidence
 import pog
 import task_assignments
 import tasks
@@ -164,6 +165,16 @@ fn create(
     True -> task_assignments.needs_review
     False -> task_assignments.no_review
   }
+  // An imported completion has no human review here.
+  use <- bool.guard(
+    evidence.check_review(task.body, acceptance) != Ok(Nil)
+      || evidence.check_criteria(task.body, False) != Ok(Nil),
+    Ok(
+      Error(Reason(
+        "evidence requires an open agent task with human review and criteria",
+      )),
+    ),
+  )
   let created =
     tasks.create(
       store,

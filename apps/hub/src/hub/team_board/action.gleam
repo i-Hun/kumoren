@@ -6,7 +6,9 @@ import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import hub/record
+import hub/task_evidence as evidence
 import hub/team_board/planning
 import hub/team_board/settle
 import hub/team_board/shared.{type Board, type Problem}
@@ -50,7 +52,7 @@ pub fn run(
     "assign" -> {
       use repeat <- result.try(assign(
         board,
-        task_id,
+        task,
         wanted.assignee,
         wanted.assignment,
       ))
@@ -77,6 +79,11 @@ pub fn run(
     }
     "send_back" -> {
       use claim_no <- seen
+      use <- bool.guard(
+        evidence.required(task.body)
+          && string.trim(option.unwrap(wanted.note, "")) == "",
+        Error(shared.Refused(tasks.Invalid("note"))),
+      )
       tasks.send_back(
         board.store,
         board_id:,
@@ -149,7 +156,7 @@ fn not_a_member(problem: Problem) -> Problem {
 
 fn assign(
   board: Board,
-  task_id: String,
+  task: tasks.Task,
   assignee: Option(String),
   assignment: Option(Int),
 ) -> Result(tasks.Outcome, Problem) {
@@ -157,14 +164,18 @@ fn assign(
     assignment,
     shared.Refused(tasks.Invalid("assignment")),
   ))
+  let acceptance = shared.acceptance(board, assignee)
+  use _ <- result.try(
+    evidence.check_review(task.body, acceptance) |> shared.refusable,
+  )
   use _ <- result.try(check_assignee(board, assignee))
   task_assignments.assign(
     board.store,
     board_id: shared.id(board),
-    task_id:,
+    task_id: task.task_id,
     seen:,
     assignee:,
-    acceptance: shared.acceptance(board, assignee),
+    acceptance:,
   )
   |> shared.refusable
 }
@@ -222,7 +233,10 @@ fn finish(
   revision: Int,
   text: Option(String),
 ) -> Result(tasks.Outcome, Problem) {
-  use <- bool.guard(task.assignee != Some(person_id), Error(shared.NotAssignee))
+  use <- bool.guard(
+    task.assignee != Some(person_id) || evidence.required(task.body),
+    Error(shared.NotAssignee),
+  )
   let end = fn(claim_no) {
     tasks.finish(
       board.store,

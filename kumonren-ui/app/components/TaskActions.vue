@@ -5,6 +5,7 @@ type Task = components['schemas']['BoardTaskWithBody']
 const props = defineProps<{
   team: string
   task: Task
+  evidenceRequired: boolean
   /** The other tasks of the board. */
   others: components['schemas']['BoardTask'][]
   run: string | null
@@ -23,6 +24,7 @@ const {
 )
 const result = ref('')
 const note = ref('')
+const missingNote = computed(() => props.evidenceRequired && !note.value.trim())
 const parent = ref<string>()
 const assignee = ref('')
 
@@ -112,13 +114,29 @@ function onAttempt(action: 'start' | 'release' | 'accept' | 'unblock' | 'stop') 
     <form
       v-if="can('send_back')"
       class="flex gap-2"
-      @submit.prevent="act({ action: 'send_back', revision: task.revision, note: note || null })"
+      @submit.prevent="
+        !missingNote && act({ action: 'send_back', revision: task.revision, note: note || null })
+      "
     >
-      <UInput v-model="note" aria-label="Note" placeholder="What to change" class="min-w-0 grow" />
-      <UButton type="submit" color="neutral" variant="outline" :loading="busy">Send back</UButton>
+      <UInput
+        v-model="note"
+        aria-label="Note"
+        :required="evidenceRequired"
+        :placeholder="evidenceRequired ? 'What to change (required)' : 'What to change'"
+        class="min-w-0 grow"
+      />
+      <UButton
+        type="submit"
+        color="neutral"
+        variant="outline"
+        :loading="busy"
+        :disabled="missingNote"
+      >
+        Send back
+      </UButton>
     </form>
     <form
-      v-if="can('assign')"
+      v-if="can('assign') && !evidenceRequired"
       class="flex flex-wrap items-end gap-2"
       @submit.prevent="
         act({

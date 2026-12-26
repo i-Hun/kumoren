@@ -10,6 +10,17 @@ const keys = retryKeys()
 const title = ref('')
 const body = ref('')
 const assignee = ref('nobody')
+const addMarker = ref(false)
+const marked = computed(() => hasEvidenceRequirement(body.value))
+function requireEvidence(enabled: boolean) {
+  addMarker.value = enabled
+  if (!enabled && marked.value) {
+    body.value = body.value.slice(evidenceMarker.length).replace(/^\r?\n/, '')
+  }
+}
+watch(assignee, () => {
+  addMarker.value = false
+})
 const waitsFor = ref<string[]>([])
 const plan = ref(emptyDraft())
 const problem = ref('')
@@ -41,7 +52,7 @@ async function add() {
   const chosen = assignee.value === 'me' ? (session.person?.id ?? null) : assignee.value
   const request = {
     title: title.value,
-    body: body.value,
+    body: addMarker.value && !marked.value ? `${evidenceMarker}\n${body.value}` : body.value,
     assignee: chosen === 'nobody' ? null : chosen,
     waits_for: waitsFor.value,
     ...(read && { plan: read.plan }),
@@ -56,6 +67,7 @@ async function add() {
   if (done.ok) {
     title.value = ''
     body.value = ''
+    addMarker.value = false
     waitsFor.value = []
     plan.value = emptyDraft()
   } else problem.value = problemText(done)
@@ -76,7 +88,15 @@ async function add() {
         :items="assignees"
         :ui="{ fieldset: 'flex-wrap' }"
       />
-      <PlanFields v-if="assignee === agent" v-model="plan" />
+      <template v-if="assignee === agent">
+        <PlanFields v-model="plan" />
+        <UCheckbox
+          :model-value="addMarker || marked"
+          label="Require evidence"
+          description="A person must review the result. Write the acceptance criteria in the task body or the goal criterion."
+          @update:model-value="requireEvidence($event === true)"
+        />
+      </template>
       <UCheckboxGroup
         v-if="open.length"
         v-model="waitsFor"

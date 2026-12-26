@@ -5,6 +5,7 @@ import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import history
+import hub/task_evidence as evidence
 import hub/team_board/cycles
 import hub/team_board/judge
 import hub/team_board/settle
@@ -113,7 +114,12 @@ pub fn by_judge(
 }
 
 /// What the next cycle needs to correct.
-pub fn message(goal: Goal, number: Int, judged: Judged) -> String {
+pub fn message(run: Run, number: Int, judged: Judged) -> String {
+  let goal = run.goal
+  let instruction = case evidence.required(run.task.body) {
+    True -> "\n\n" <> evidence.instruction
+    False -> ""
+  }
   let gaps = "Gaps:\n" <> judged.gaps
   let evidence = case goal.check {
     task_goals.Judge -> gaps
@@ -137,6 +143,7 @@ pub fn message(goal: Goal, number: Int, judged: Judged) -> String {
       <> int.to_string(goal.max_cycles)
       <> ". Continue the work and close the gaps.\n\nCriterion:\n"
       <> goal.criterion
+      <> instruction
       <> "\n\n"
       <> evidence,
     32_000,

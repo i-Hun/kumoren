@@ -4189,7 +4189,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Add a task. A repeat with the same key gives the same task. */
+        /**
+         * Add a task. A repeat with the same key gives the same task.
+         * @description For an agent with human review, put [evidence-required] alone on the first line of body and give criteria below it or in the goal. The result must include a standalone Test result: line with text, or Screenshot: or Pull request: with an HTTPS link. Otherwise the task blocks for input. invalid_evidence_review: the assignment would skip human review.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4259,7 +4262,7 @@ export interface paths {
                 };
                 413: components["responses"]["TooLarge"];
                 415: components["responses"]["UnsupportedType"];
-                /** @description invalid_body, invalid_idempotency_key, invalid_title, invalid_assignee, invalid_parents, invalid_plan, invalid_criterion, invalid_check_command, invalid_max_cycles, invalid_budget_micro, invalid_deadline */
+                /** @description invalid_body, invalid_idempotency_key, invalid_title, invalid_assignee, invalid_evidence_review, invalid_parents, invalid_plan, invalid_criterion, invalid_check_command, invalid_max_cycles, invalid_budget_micro, invalid_deadline */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4267,7 +4270,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_body" | "invalid_idempotency_key" | "invalid_title" | "invalid_assignee" | "invalid_parents" | "invalid_plan" | "invalid_criterion" | "invalid_check_command" | "invalid_max_cycles" | "invalid_budget_micro" | "invalid_deadline";
+                            error: "invalid_body" | "invalid_idempotency_key" | "invalid_title" | "invalid_assignee" | "invalid_evidence_review" | "invalid_parents" | "invalid_plan" | "invalid_criterion" | "invalid_check_command" | "invalid_max_cycles" | "invalid_budget_micro" | "invalid_deadline";
                         };
                     };
                 };
@@ -4375,7 +4378,7 @@ export interface paths {
         put?: never;
         /**
          * Act on a task. start, finish, release, accept, send_back, unblock and stop name the revision that the caller saw, and assign the assignment, so a repeat changes nothing. plan sets how a card of the agent runs before it starts; schedule lets the hub start it at start_at (unix seconds) as the caller. stop and cancel remove a schedule.
-         * @description Any current member may release a task, also one that a person does. task_conversation_used: the caller wrote into the conversation of this attempt before the start, so the attempt is released and the next start uses the next revision.
+         * @description Any current member may release a task, also one that a person does. When evidence is required, send_back needs a nonblank note and assign cannot remove human review or change the assignee away from the agent. task_conversation_used: the caller wrote into the conversation of this attempt before the start, so the attempt is released and the next start uses the next revision.
          */
         post: {
             parameters: {
@@ -4462,7 +4465,7 @@ export interface paths {
                 };
                 413: components["responses"]["TooLarge"];
                 415: components["responses"]["UnsupportedType"];
-                /** @description invalid_body, invalid_idempotency_key, invalid_action, invalid_revision, invalid_assignee, invalid_assignment, invalid_result, invalid_note, invalid_waits_for, invalid_task_id, invalid_parent_id, invalid_plan, invalid_criterion, invalid_check_command, invalid_max_cycles, invalid_budget_micro, invalid_deadline, invalid_start_at */
+                /** @description invalid_body, invalid_idempotency_key, invalid_action, invalid_revision, invalid_assignee, invalid_assignment, invalid_evidence_review, invalid_result, invalid_note, invalid_waits_for, invalid_task_id, invalid_parent_id, invalid_plan, invalid_criterion, invalid_check_command, invalid_max_cycles, invalid_budget_micro, invalid_deadline, invalid_start_at */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4470,7 +4473,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_body" | "invalid_idempotency_key" | "invalid_action" | "invalid_revision" | "invalid_assignee" | "invalid_assignment" | "invalid_result" | "invalid_note" | "invalid_waits_for" | "invalid_task_id" | "invalid_parent_id" | "invalid_plan" | "invalid_criterion" | "invalid_check_command" | "invalid_max_cycles" | "invalid_budget_micro" | "invalid_deadline" | "invalid_start_at";
+                            error: "invalid_body" | "invalid_idempotency_key" | "invalid_action" | "invalid_revision" | "invalid_assignee" | "invalid_assignment" | "invalid_evidence_review" | "invalid_result" | "invalid_note" | "invalid_waits_for" | "invalid_task_id" | "invalid_parent_id" | "invalid_plan" | "invalid_criterion" | "invalid_check_command" | "invalid_max_cycles" | "invalid_budget_micro" | "invalid_deadline" | "invalid_start_at";
                         };
                     };
                 };

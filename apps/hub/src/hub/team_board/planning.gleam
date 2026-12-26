@@ -4,6 +4,7 @@ import gleam/bool
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import hub/access
+import hub/task_evidence as evidence
 import hub/team_board/shared.{type Board, type Problem}
 import task_goals
 import tasks
@@ -41,6 +42,9 @@ pub fn plan(
     shared.Refused(tasks.Invalid("plan")),
   ))
   use _ <- result.try(of_the_agent(task, revision, "plan"))
+  use _ <- result.try(
+    evidence.check_criteria(task.body, goal != None) |> shared.refusable,
+  )
   let goals = shared.goals(board.context)
   use now <- result.try(
     task_goals.plan(goals, task.task_id) |> shared.refusable,

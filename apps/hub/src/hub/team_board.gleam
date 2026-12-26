@@ -18,6 +18,7 @@ import hub/context.{type Context}
 import hub/conversation_activity
 import hub/reply
 import hub/task_answer
+import hub/task_evidence as evidence
 import hub/team_board/action
 import hub/team_board/plan_body
 import hub/team_board/settle
@@ -177,13 +178,33 @@ fn add(
       }
     }
   })
-  use _ <- result.try(case shared.get(board, task_id) {
-    Ok(_) -> Ok(Nil)
-    Error(problem) ->
-      case problem == shared.Refused(tasks.UnknownTask) {
-        False -> Error(problem)
-        True -> action.check_assignee(board, wanted.assignee)
+  let acceptance = shared.acceptance(board, wanted.assignee)
+  use acceptance <- result.try(case shared.get(board, task_id) {
+    Ok(task) -> {
+      // A retry after an autonomy change keeps the original review requirement.
+      case evidence.required(task.body) {
+        True -> Ok(task.acceptance)
+        False -> Ok(acceptance)
       }
+    }
+    Error(problem) -> {
+      use <- bool.guard(
+        problem != shared.Refused(tasks.UnknownTask),
+        Error(problem),
+      )
+      use _ <- result.try(
+        evidence.check_review(wanted.body, acceptance) |> shared.refusable,
+      )
+      use _ <- result.try(
+        evidence.check_criteria(
+          wanted.body,
+          option.flatten(wanted.plan) != None,
+        )
+        |> shared.refusable,
+      )
+      action.check_assignee(board, wanted.assignee)
+      |> result.replace(acceptance)
+    }
   })
   tasks.create(
     board.store,
@@ -191,7 +212,7 @@ fn add(
     task_id:,
     title: wanted.title,
     body: wanted.body,
-    acceptance: shared.acceptance(board, wanted.assignee),
+    acceptance:,
     parents: wanted.waits_for,
     assignee: wanted.assignee,
   )

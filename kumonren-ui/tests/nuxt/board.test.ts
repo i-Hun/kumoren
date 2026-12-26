@@ -222,6 +222,58 @@ describe('the board of a team', () => {
     expect(add.exists()).toBe(true)
   })
 
+  it('requires evidence only for the selected agent task, even on retry', async () => {
+    const asked = hub({
+      ...list,
+      [`POST ${board}`]: [
+        { status: 503, body: { error: 'try_again' } },
+        { body: { task, replayed: false } },
+      ],
+    })
+    page = await mounted(BoardPage, '/teams/ops/board')
+    await button(page, 'Add task')
+    expect(page.text()).not.toContain('Require evidence')
+    await page.get('[role="radio"][value="agent"]').trigger('click')
+    expect(page.text()).toContain('Require evidence')
+    await page.get('[role="checkbox"]').trigger('click')
+    await page.get('input[aria-label="Title"]').setValue('Fix export')
+    await page.get('textarea[aria-label="Body"]').setValue('All tests pass.')
+    await page.get('form').trigger('submit')
+    await vi.waitFor(() => expect(page!.text()).toContain('The hub cannot do this right now'))
+    await page.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(page!.get('[role="checkbox"]').attributes('aria-checked')).toBe('false'),
+    )
+    const [first, second] = posts(asked)
+    expect(first!.body.body).toBe('[evidence-required]\nAll tests pass.')
+    expect(second).toEqual(first)
+  })
+
+  it('keeps one evidence marker and lets the author recover from incompatible autonomy', async () => {
+    const asked = hub({
+      ...list,
+      [`POST ${board}`]: [
+        { status: 422, body: { error: 'invalid_evidence_review' } },
+        { body: { task, replayed: false } },
+      ],
+    })
+    page = await mounted(BoardPage, '/teams/ops/board')
+    await button(page, 'Add task')
+    await page.get('input[aria-label="Title"]').setValue('Fix export')
+    await page.get('[role="radio"][value="agent"]').trigger('click')
+    await page.get('[role="checkbox"]').trigger('click')
+    const body = page.get('textarea[aria-label="Body"]')
+    const marked = '[evidence-required]\nCSV opens.'
+    await body.setValue(marked)
+    await page.get('form').trigger('submit')
+    await vi.waitFor(() => expect(page!.text()).toContain('human review'))
+    expect(posts(asked)[0]!.body.body).toBe(marked)
+    await body.setValue('CSV opens.')
+    await page.get('[role="radio"][value="me"]').trigger('click')
+    await page.get('form').trigger('submit')
+    await vi.waitFor(() => expect(posts(asked)[1]?.body.body).toBe('CSV opens.'))
+  })
+
   it('shows no data of an unknown team', async () => {
     hub({})
 

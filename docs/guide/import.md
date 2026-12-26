@@ -57,6 +57,7 @@ All sections are optional. A field or section that is not here is refused.
 - `issuer` and `subject` are the claims `iss` and `sub` of your [sign-in](operator.md#sign-in). The local user is `local` and `local`.
 - A conversation without `team` is with the personal agent. `name` is optional: the bot of Mattermost continues the one named `mattermost`, if the person has none of that name yet. A message needs its answer. Follow-ups use the model in `KUMONREN_MODEL`.
 - `status` of a task is `open`, `done` or `cancelled`. `assignee` is an id of `people` or `agent`.
+- A task with the [evidence marker](person.md#team-board) can only be imported open, for the agent, with human review and criteria in the body.
 - `scope` of a skill is `company`, `team/NAME` or `personal`, the author's own. It arrives as a draft and passes the usual check and review.
 
 ## From Hermes Agent

@@ -22,8 +22,6 @@ import tasks
 /// The same output of a command in so many cycles is no progress.
 const same_outputs = 3
 
-const result_limit = 100_000
-
 /// Advance the current cycle using the messages and verdicts already stored.
 pub fn step(run: Run) -> Result(Nil, Problem) {
   use entries <- result.try(shared.entries(run.board.context, run.session_id))
@@ -211,7 +209,7 @@ fn act(
   answer: String,
 ) -> Result(Nil, Problem) {
   case judged.verdict {
-    task_goals.Passed -> finish(run, answer)
+    task_goals.Passed -> settle.finish(run.board, run.task, run.attempt, answer)
     task_goals.Unreadable ->
       block(run, tasks.Transient, "goal: unreadable judge: " <> judged.gaps)
     task_goals.JudgeFailed ->
@@ -248,19 +246,6 @@ fn no_progress(goal: Goal, before: List(Cycle), judged: Judged) -> Bool {
   }
   let last = list.take(before, needed)
   list.length(last) == needed && list.all(last, same)
-}
-
-fn finish(run: Run, answer: String) -> Result(Nil, Problem) {
-  let answer = settle.clip(answer, result_limit)
-  end(run, fn(claim_no) {
-    tasks.finish(
-      run.board.store,
-      board_id: shared.id(run.board),
-      task_id: run.task.task_id,
-      claim_no:,
-      result: Some(answer),
-    )
-  })
 }
 
 fn block(
@@ -320,7 +305,7 @@ fn send(
     Error(access.KeyEnded) ->
       block(run, tasks.NeedsInput, "goal: the key of its program has ended")
     Ok(_) -> {
-      let text = verdict.message(run.goal, number, judged)
+      let text = verdict.message(run, number, judged)
       // Read now: the starter may have written while the judge was asked.
       use entries <- result.try(shared.entries(context, run.session_id))
       // Our own message of this cycle, sent before a crash, has an active turn.
