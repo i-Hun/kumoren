@@ -2,15 +2,70 @@
 //// model. Read the route from the reservation, never from the engine.
 
 import audit
+import delegation
+import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import hub/steps
 import models
+import pog
+import storage
 
 pub type Invalid {
   MissingRoute
   OtherModel
+}
+
+/// An executor's first turn spends on the lead. Its own journal has no
+/// sends. Resolve that journal only when needed, even after the split closes.
+pub fn journal(
+  db: pog.Connection,
+  turn: String,
+) -> Result(List(audit.Recorded), storage.Failure) {
+  use events <- result.try(audit.events(db, turn))
+  case events {
+    [first, ..] if first.event.kind == "turn.opened" ->
+      case
+        dict.get(first.event.facts, "message_sequence"),
+        steps.code(first.event, "session_id")
+      {
+        Ok(audit.Number(1)), Some(session) ->
+          case list.any(events, fn(row) { row.event.kind == "usage.sent" }) {
+            True -> Ok(events)
+            False -> {
+              use split <- result.try(delegation.of_part(db, session))
+              case split {
+                None -> Ok(events)
+                Some(split) -> audit.events(db, split.lead_turn_id)
+              }
+            }
+          }
+        Ok(audit.Number(_)), _ | Ok(audit.Code(_)), _ | Error(Nil), _ ->
+          Ok(events)
+      }
+    _ -> Ok(events)
+  }
+}
+
+/// Keep malformed sends for replay to reject. A request owned by another
+/// turn, even if charged here, must not advance this turn's loop.
+pub fn sends(
+  events: List(audit.Recorded),
+  turn: String,
+) -> List(audit.Recorded) {
+  list.filter(events, fn(row) {
+    row.event.kind == "usage.sent"
+    && case steps.code(row.event, "request_id") {
+      None -> True
+      Some(id) ->
+        case string.split_once(id, "/") {
+          Ok(#(owner, _)) -> owner == turn
+          Error(Nil) -> True
+        }
+    }
+  })
 }
 
 fn route(events: List(audit.Recorded), id: String) -> Option(String) {
@@ -62,26 +117,6 @@ pub fn note(
 
 fn line(name: String) -> String {
   "Answered by " <> name <> " (spare model)."
-}
-
-/// Drop just the disclosure line, keeping other notes and the answer.
-pub fn for_context(text: String, name: String) -> String {
-  case text {
-    "Answered by " <> _ ->
-      case string.split_once(text, "\n") {
-        Ok(#(first, rest)) ->
-          case first == line(name) {
-            True ->
-              case rest {
-                "\n" <> answer -> answer
-                _ -> rest
-              }
-            False -> text
-          }
-        Error(Nil) -> text
-      }
-    _ -> text
-  }
 }
 
 /// Bind both sides of the switch before matching the logical request to

@@ -43,11 +43,11 @@ pub fn saved(
     |> result.replace_error(Divergence(0, divergence.JournalNotRead)),
   )
   use events <- result.try(
-    audit.events(db, turn_id)
+    model_receipt.journal(db, turn_id)
     |> result.replace_error(Divergence(0, divergence.SendsNotRead)),
   )
   let answers = models.postgres(db)
-  let sent = list.filter(events, fn(row) { row.event.kind == "usage.sent" })
+  let sent = model_receipt.sends(events, turn_id)
   let places =
     list.filter_map(sent, fn(row) {
       case dict.get(row.event.facts, "request_id") {

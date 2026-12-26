@@ -31,7 +31,7 @@ fn meter(
       process.send(steps, Reserved(request.maximum_micro))
       reserving
     },
-    mark_sent: fn(_) {
+    mark_sent: fn(_, _) {
       process.send(steps, Sent)
       Ok(Nil)
     },

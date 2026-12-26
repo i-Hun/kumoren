@@ -5,14 +5,16 @@ import gleam/erlang/process
 import gleam/int
 import gleam/json
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import gleam/time/timestamp
 import history
 import hub/answer
 import hub/answer_note
 import hub/context
+import hub/context_plan
 import hub/history_wire
+import hub/model_choice
 import hub/model_receipt
 import hub/model_setting
 import hub/model_setting_test
@@ -22,6 +24,7 @@ import hub/replay_examples
 import hub/steps
 import hub/support
 import models
+import pog
 import sessions
 
 const first =
@@ -54,6 +57,67 @@ fn event(kind: String, id: String, name: String) -> audit.Recorded {
   audit.Recorded(1, audit.Event("t", kind, facts), timestamp.unix_epoch)
 }
 
+pub fn a_split_executor_never_looks_up_a_spare_test() -> Nil {
+  let assert Ok(config) =
+    model_setting_test.fast([#("KUMONREN_MODEL_SPARE", "local")])
+  let db = pog.named_connection(process.new_name("no_database"))
+  let ctx = context.build(db, config, None)
+  assert model_choice.spare(ctx, "child/model-1", "child", "lead") == Ok(None)
+}
+
+pub fn split_sends_belong_only_to_their_own_replay_test() -> Nil {
+  let lead = event("usage.sent", "t/model-1/spare", "")
+  let child = event("usage.sent", "child/model-1", "")
+  let events = [
+    event("usage.reserved", "t/model-1/spare", "local"),
+    lead,
+    child,
+  ]
+  assert model_receipt.sends(events, "t") == [lead]
+  assert model_receipt.sends(events, "child") == [child]
+  assert model_receipt.note(events, "child") == Ok([])
+  assert model_receipt.note(events, "t")
+    == Ok(["Answered by local (spare model)."])
+}
+
+pub fn a_primary_can_quote_the_disclosure_verbatim_test() -> Nil {
+  let original = "Answered by local (spare model).\n\ndone"
+  let checked =
+    json.object([#("text", json.string(original))]) |> json.to_string
+  let stored = answer_note.store(checked, [], [])
+  assert context_plan.checked([#(1, ["quote"], stored)])
+    == [#(1, ["quote"], original)]
+  assert answer_note.present(stored) == checked
+}
+
+pub fn a_changed_spare_cannot_enter_historical_context_test() -> Nil {
+  let original = "{\"text\":\"done\"}"
+  let lines = ["Answered by local (spare model)."]
+  let stored = answer_note.store(original, lines, ["The plan ended."])
+  let assert Ok(off) = model_setting_test.fast([])
+  let db = pog.named_connection(process.new_name("no_database"))
+  let later = context.build(db, off, None)
+  assert answer_note.disclosure(later, "next", support.model) == Ok([])
+  assert context_plan.checked([#(1, ["q"], stored)]) == [#(1, ["q"], "done")]
+  assert answer.personal(answer_note.present(stored))
+    == Ok("Answered by local (spare model).\nThe plan ended.\n\ndone")
+  assert answer_note.as_the_engine_ended(sessions.Done(stored, ""), [
+      "The plan ended.",
+    ])
+    == sessions.Done(original, "")
+}
+
+pub fn a_comparison_keeps_its_own_note_in_context_test() -> Nil {
+  let original = "{\"deltas\":[],\"note\":\"checked\"}"
+  let lines = ["Answered by local (spare model)."]
+  let stored = answer_note.store(original, lines, [])
+  assert context_plan.checked([#(1, ["q"], stored)]) == [#(1, ["q"], original)]
+  assert answer_note.present(stored)
+    == "{\"deltas\":[],\"note\":\"Answered by local (spare model).\"}"
+  assert answer_note.as_the_engine_ended(sessions.Done(stored, "draft"), [])
+    == sessions.Done(original, "draft")
+}
+
 pub fn the_saved_spare_must_match_its_own_reservation_test() -> Nil {
   let id = "t/model-2"
   let events = [
@@ -69,12 +133,10 @@ pub fn the_saved_spare_must_match_its_own_reservation_test() -> Nil {
   assert model_receipt.primary(events, id, "primary", "local") == wrong
   assert model_receipt.primary(events, "t/model-1", "local", "local") == wrong
   let assert Ok(lines) = model_receipt.note(events, "t")
-  let stored = answer_note.add("{\"text\":\"done\"}", lines)
-  let assert Ok(text) = answer.personal(stored)
+  let stored = answer_note.store("{\"text\":\"done\"}", lines, [])
+  let assert Ok(text) = answer.personal(answer_note.present(stored))
   assert text == "Answered by local (spare model).\n\ndone"
-  assert model_receipt.for_context(text, "local") == "done"
-  assert model_receipt.for_context(text, "elsewhere") == text
-  assert answer_note.remove(stored, lines) == "{\"text\":\"done\"}"
+  assert answer_note.original(stored) == "{\"text\":\"done\"}"
   let later = list.append(events, [event("usage.sent", "t/model-3", "")])
   assert model_receipt.note(later, "t") == Ok([])
 }
@@ -206,8 +268,17 @@ pub fn one_tool_then_the_spare_answers_and_the_same_turn_replays_test() -> Nil {
       #("private_draft", json.string("")),
     ])
   let assert [sessions.Done(stored, _)] = support.states(ctx, session)
-  assert answer.personal(stored)
-    == Ok("Answered by local (spare model).\n\ndone")
+  assert answer_note.original(stored) == "{\"text\":\"done\"}"
+  let disabled = context.Context(..ctx, additional_models: [])
+  let changed = model_setting.Model(..other, model: "elsewhere")
+  list.each(
+    [ctx, disabled, context.Context(..ctx, additional_models: [changed])],
+    fn(later) {
+      let assert #(200, body) = support.read(later, session)
+      assert string.contains(body, "Answered by local (spare model).")
+      assert !string.contains(body, "Answered by elsewhere")
+    },
+  )
   assert sessions.session_model(db, session) == Ok(Some(support.model))
   assert replay.saved(db, turn.id) == Ok(run.Finished)
 }

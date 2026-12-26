@@ -1,6 +1,7 @@
 //// Only the name kept by the session can select provider settings. Resolve it
 //// afresh on each hub: a token can outlive a change of the catalogue.
 
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -55,7 +56,11 @@ pub fn require(
 pub fn spare(
   context: Context,
   id: String,
+  owner: String,
+  billed: String,
 ) -> Result(Option(models.Spare), models.Refusal) {
+  // A split executor's receipts belong to its lead, not to its own turn.
+  use <- bool.guard(owner != billed, Ok(None))
   case model_setting.spare_for(context.additional_models, context.model) {
     None -> Ok(None)
     Some(model) -> {

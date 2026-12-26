@@ -180,7 +180,8 @@ fn ask(
   // The requests of an executor count against the limits of the lead's turn.
   use allowance <- billed(context, grant)
   let selected = case summary {
-    "" -> model_choice.spare(context, request_id)
+    "" ->
+      model_choice.spare(context, request_id, grant.turn_id, allowance.turn_id)
     _ -> Ok(None)
   }
   let completion = {

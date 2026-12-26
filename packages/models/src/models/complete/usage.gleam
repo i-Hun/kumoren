@@ -14,7 +14,18 @@ import usage
 pub fn meter(store: usage.Store) -> ports.Meter {
   ports.Meter(
     reserve: fn(request) { reserve(store, request, []) },
-    mark_sent: fn(request_id) { mark_sent(store, request_id) },
+    mark_sent: fn(id, in_time) {
+      case series.check_time(in_time) {
+        Ok(Nil) -> mark_sent(store, id)
+        Error(reason) -> {
+          use _ <- result.try(
+            usage.release(store, request_id: id)
+            |> result.map_error(meter_error),
+          )
+          Error(reason)
+        }
+      }
+    },
     settle: fn(request_id, measured) { settle(store, request_id, measured) },
     sent_age_ms: fn(request_id) { sent_age_ms(store, request_id) },
   )
@@ -60,15 +71,17 @@ pub fn guarded_meter(
       }
       outcome
     },
-    mark_sent: fn(id) {
+    mark_sent: fn(id, in_time) {
       let outcome = {
+        use _ <- result.try(series.check_time(in_time))
         use tx <- storage.transaction(db, on_failure: failed)
         use _ <- result.try(lock(tx))
         use _ <- result.try(mark_sent(usage.admission_in(store, tx), id))
-        admitted(tx)
+        use _ <- result.try(admitted(tx))
+        series.check_time(in_time)
       }
-      // Only the lock says this. The release is a transaction of its own, after
-      // the rollback, and takes only a reservation that is not sent.
+      // A lock or time refusal rolls back the mark before release. Only
+      // an unsent reservation can be returned, even with a competing sender.
       case outcome {
         Error(ports.AdmissionDenied(..)) -> give_back(store, id, unreturned)
         Ok(Nil)

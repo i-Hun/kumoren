@@ -3,7 +3,7 @@
 
 import gleam/bit_array
 import gleam/int
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import models/complete/retry
 import models/domain
@@ -117,13 +117,27 @@ pub type Permission {
   Released
 }
 
+pub fn check_time(
+  in_time: Option(fn() -> Bool),
+) -> Result(Nil, ports.MeterError) {
+  case in_time {
+    None -> Ok(Nil)
+    Some(fits) ->
+      case fits() {
+        True -> Ok(Nil)
+        False -> Error(ports.AdmissionDenied("model_window_expired"))
+      }
+  }
+}
+
 /// Only an unsettled send can be abandoned. A young send may still answer.
 pub fn permit(
   meter: ports.Meter,
   policy: retry.Policy,
   request_id: String,
+  in_time: Option(fn() -> Bool),
 ) -> Result(Permission, ports.MeterError) {
-  case meter.mark_sent(request_id) {
+  case meter.mark_sent(request_id, in_time) {
     Ok(Nil) -> Ok(Send)
     Error(error) ->
       case error {

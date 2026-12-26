@@ -87,7 +87,7 @@ pub fn handle(
       turn_limit_micro: command.turn_limit_micro,
       turn_request_limit: command.turn_request_limit,
     ))
-    |> result.try(fn(_) { meter.mark_sent(request_id) })
+    |> result.try(fn(_) { meter.mark_sent(request_id, None) })
     |> result.map_error(Unpaid),
   )
   use content <- result.try(

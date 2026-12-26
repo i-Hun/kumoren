@@ -71,7 +71,7 @@ fn setup() -> Run {
         }
         Ok(Nil)
       },
-      mark_sent: fn(_) { Ok(Nil) },
+      mark_sent: fn(_, _) { Ok(Nil) },
       settle: fn(id, usage) { Ok(process.send(charges, #(id, usage))) },
       sent_age_ms: fn(_) { Ok(0) },
     ),
@@ -167,6 +167,59 @@ pub fn exhausted_refusals_buy_one_spare_and_replay_only_its_charge_test() -> Nil
 }
 
 const attempts = ["t/model-2", "t/model-2/2", "t/model-2/3"]
+
+pub fn with_http(
+  primary: models.Provider,
+) -> Result(models.Completion, models.Refusal) {
+  let fixture = setup()
+  let result = run(Run(..fixture, primary:))
+  assert drain(fixture.sends) == []
+  assert drain(fixture.charges) == []
+  result
+}
+
+pub fn a_lock_wait_cannot_start_a_late_spare_test() -> Nil {
+  use during_reserve <- list.each([True, False])
+  let fixture = setup()
+  let clock = process.new_subject()
+  let advance = fn(id, reserve) {
+    case id == "t/model-2/spare" && reserve == during_reserve {
+      True -> process.send(clock, 91)
+      False -> Nil
+    }
+    Ok(Nil)
+  }
+  let meter =
+    ports.Meter(
+      ..fixture.meter,
+      reserve: fn(order: ports.Reserve) { advance(order.request_id, True) },
+      mark_sent: fn(id, in_time) {
+        case in_time {
+          None -> Ok(Nil)
+          Some(fits) ->
+            case fits() {
+              True -> advance(id, False)
+              False -> Error(ports.AdmissionDenied("model_window_expired"))
+            }
+        }
+      },
+    )
+  let timer =
+    ports.Timer(..fixture.timer, now_ms: fn() {
+      case process.receive(clock, 0) {
+        Ok(time) -> {
+          process.send(clock, time)
+          time
+        }
+        Error(Nil) -> 0
+      }
+    })
+  let result = run(Run(..fixture, timer:, meter:))
+  assert drain(fixture.sends) == attempts
+  assert result == Error(models.AdmissionDenied("model_window_expired"))
+  assert drain(fixture.charges) == []
+  assert drain(fixture.saves) == []
+}
 
 pub fn only_explicit_temporary_refusals_authorize_a_spare_test() -> Nil {
   use failure <- list.each([
@@ -299,7 +352,8 @@ pub fn a_budget_or_claim_refusal_keeps_the_spare_unsent_test() -> Nil {
     })
   assert run(Run(..fixture, meter:)) == Error(expected)
   assert drain(fixture.sends) == attempts
-  let denied = ports.Meter(..fixture.meter, mark_sent: fn(_) { Error(reason) })
+  let denied =
+    ports.Meter(..fixture.meter, mark_sent: fn(_, _) { Error(reason) })
   assert run(Run(..fixture, meter: denied)) == Error(expected)
   assert drain(fixture.sends) == []
 }
@@ -307,7 +361,7 @@ pub fn a_budget_or_claim_refusal_keeps_the_spare_unsent_test() -> Nil {
 pub fn neither_a_paid_primary_nor_an_unsaved_spare_is_bought_again_test() -> Nil {
   let fixture = setup()
   let meter =
-    ports.Meter(..fixture.meter, mark_sent: fn(_) {
+    ports.Meter(..fixture.meter, mark_sent: fn(_, _) {
       Error(ports.AlreadySettled)
     })
   assert run(Run(..fixture, meter:)) == Error(models.AlreadyRequested)

@@ -585,9 +585,9 @@ fn observed_meter(
       gate(steps, ack)
       result
     },
-    mark_sent: fn(request_id) {
+    mark_sent: fn(request_id, in_time) {
       gate(steps, ack)
-      let result = inner.mark_sent(request_id)
+      let result = inner.mark_sent(request_id, in_time)
       gate(steps, ack)
       result
     },

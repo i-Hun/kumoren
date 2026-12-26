@@ -6,6 +6,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import models
 import models/ports
 import pog
@@ -31,7 +32,7 @@ pub fn a_hold_that_stays_is_heard_and_changes_no_answer_test() -> Nil {
       fn(_) { Nil },
       process.send(unreturned, _),
     )
-  assert meter.mark_sent(fresh("r")) == Error(denied)
+  assert meter.mark_sent(fresh("r"), None) == Error(denied)
   assert process.receive(unreturned, 0) == Ok("UnknownRequest")
 }
 
@@ -75,6 +76,45 @@ pub fn a_new_owner_passes_the_released_request_id_test() -> Nil {
   assert process.receive(sends, 0) == Ok(id <> "/2")
   assert process.receive(sends, 0) == Error(Nil)
   let assert Ok(Some(usage.Budget(reserved_micro: 0, ..))) =
+    usage.budget(db, account:, period: "all")
+  Nil
+}
+
+pub fn expired_admission_rolls_back_the_mark_and_returns_the_hold_test() -> Nil {
+  let db = database()
+  let store = usage.postgres(db)
+  let account = fresh("a")
+  let assert Ok(Nil) =
+    usage.set_budget(store, account:, period: "all", limit_micro: 1000)
+  let clock = process.new_subject()
+  let id = fresh("r") <> "/spare"
+  let meter =
+    models.guarded_meter(
+      db,
+      fn(_) { Ok(Nil) },
+      fn(_) { Ok([]) },
+      fn(_) { Ok(process.send(clock, 91)) },
+      fn(_) { Nil },
+      fn(_) { Nil },
+    )
+  let assert Ok(Nil) =
+    meter.reserve(ports.Reserve(
+      id,
+      fresh("t"),
+      account,
+      "all",
+      "other",
+      string.repeat("a", 64),
+      "v1",
+      100,
+      1000,
+      8,
+    ))
+  let fits = fn() { process.receive(clock, 0) == Error(Nil) }
+  assert meter.mark_sent(id, Some(fits))
+    == Error(ports.AdmissionDenied("model_window_expired"))
+  assert usage.mark_sent(store, request_id: id) == Error(usage.AlreadyReleased)
+  let assert Ok(Some(usage.Budget(reserved_micro: 0, settled_micro: 0, ..))) =
     usage.budget(db, account:, period: "all")
   Nil
 }

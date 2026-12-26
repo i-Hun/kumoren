@@ -888,7 +888,7 @@ pub fn a_repeat_of_an_abandoned_send_has_its_own_reservation_test() -> Nil {
       turn_request_limit:,
     ))
     == Ok(Nil)
-  assert meter.mark_sent(id) == Ok(Nil)
+  assert meter.mark_sent(id, None) == Ok(Nil)
   let assert Ok(policy) =
     models.retry_policy(
       max_attempts: 3,

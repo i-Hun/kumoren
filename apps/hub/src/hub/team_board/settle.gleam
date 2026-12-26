@@ -11,6 +11,7 @@ import gleam/otp/actor
 import gleam/otp/supervision
 import gleam/result
 import gleam/string
+import hub/answer_note
 import hub/context.{type Context}
 import hub/guard
 import hub/split_parts
@@ -92,7 +93,7 @@ fn follow(
       case goal {
         True -> keep_lease(board, task_id, attempt.claim_no)
         False -> {
-          let answer = clip(answer, result_limit)
+          let answer = clip(answer_note.present(answer), result_limit)
           use claim_no <- end
           tasks.finish(
             board.store,

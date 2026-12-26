@@ -66,7 +66,7 @@ fn fake_meter(
       process.send(inbox, "reserve")
       reserve_result
     },
-    mark_sent: fn(_request_id) {
+    mark_sent: fn(_request_id, _) {
       process.send(inbox, "mark_sent")
       mark_sent_result
     },
@@ -182,7 +182,7 @@ pub fn each_call_gets_the_exact_values_test() -> Nil {
         assert request.turn_request_limit == 12
         Ok(Nil)
       },
-      mark_sent: fn(request_id) {
+      mark_sent: fn(request_id, _) {
         assert request_id == "r-1"
         Ok(Nil)
       },
@@ -249,7 +249,7 @@ pub fn a_saved_answer_is_replayed_without_reserve_or_send_test() -> Nil {
         process.send(inbox, "reserve")
         Ok(Nil)
       },
-      mark_sent: fn(_) {
+      mark_sent: fn(_, _) {
         process.send(inbox, "mark_sent")
         Ok(Nil)
       },
@@ -742,7 +742,7 @@ fn recording_meter(
       process.send(inbox, "reserve " <> request.request_id)
       reserve_result
     },
-    mark_sent: fn(request_id) {
+    mark_sent: fn(request_id, _) {
       process.send(inbox, "mark_sent " <> request_id)
       mark_sent_result
     },
@@ -979,7 +979,7 @@ pub fn a_refused_second_reserve_sends_nothing_test() -> Nil {
         let assert Ok(result) = process.receive(reserves, within: 0)
         result
       },
-      mark_sent: fn(request_id) {
+      mark_sent: fn(request_id, _) {
         process.send(inbox, "mark_sent " <> request_id)
         Ok(Nil)
       },

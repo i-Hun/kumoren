@@ -9,10 +9,9 @@ import gleam/result
 import gleam/string
 import history
 import hub/answer
+import hub/answer_note
 import hub/context.{type Context}
 import hub/model_profile
-import hub/model_receipt
-import hub/model_setting
 import models
 import pog
 import sessions
@@ -132,7 +131,7 @@ pub fn plan_with_limit(
     sessions.prior_exchanges(context.db, turn_id)
     |> result.map_error(refusal),
   )
-  let exchanges = checked(context, prior.exchanges)
+  let exchanges = checked(prior.exchanges)
   use replies <- result.try(
     history.reply_count(context.db, turn_id) |> result.map_error(refusal),
   )
@@ -199,7 +198,7 @@ pub fn snapshots(
   ))
   use #(now, latest) <- result.try(window(context, turn_id, number, tools_bytes))
   use past <- result.map(sessions.prior_exchanges(context.db, turn_id))
-  let exchanges = checked(context, past.exchanges)
+  let exchanges = checked(past.exchanges)
   let project = fn(rows, limit, density) {
     history.snapshot(
       rows,
@@ -219,22 +218,14 @@ pub fn snapshots(
   }
 }
 
-fn checked(
-  context: Context,
+pub fn checked(
   exchanges: List(#(Int, List(String), String)),
 ) -> List(#(Int, List(String), String)) {
-  let spare = model_setting.spare_for(context.additional_models, context.model)
   list.map(exchanges, fn(exchange) {
     let #(sequence, question, stored) = exchange
+    let original = answer_note.original(stored)
     // A comparison is itself structured content with checked citations.
-    let text = case answer.personal(stored) {
-      Ok(text) ->
-        case spare {
-          Some(model) -> model_receipt.for_context(text, model.model)
-          None -> text
-        }
-      Error(_) -> stored
-    }
+    let text = answer.personal(original) |> result.unwrap(original)
     #(sequence, question, text)
   })
 }

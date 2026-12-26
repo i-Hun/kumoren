@@ -70,7 +70,7 @@ type Job {
     meter: ports.Meter,
     answers: ports.Answers,
     provider: ports.Provider,
-    is_spare: Bool,
+    spare_window: Option(fn() -> Bool),
     policy: retry.Policy,
     timer: ports.Timer,
     route: domain.Route,
@@ -108,7 +108,7 @@ pub fn handle(
       meter:,
       answers:,
       provider:,
-      is_spare: False,
+      spare_window: None,
       policy:,
       timer:,
       route: allowed_route,
@@ -177,7 +177,6 @@ fn switched(job: Job, spare: series.Spare, images: Int) -> Job {
     ..job,
     route:,
     provider: spare.provider,
-    is_spare: True,
     policy: spare.policy,
     command: series.switch(command, spare),
     maximum_micro: domain.maximum_micro(route, command.input, images:),
@@ -224,11 +223,11 @@ fn attempt(
     |> result.map_error(meter_refusal),
   )
   use permission <- result.try(
-    series.permit(meter, job.policy, request_id)
+    series.permit(meter, job.policy, request_id, job.spare_window)
     |> result.map_error(meter_refusal),
   )
   use <- bool.guard(
-    job.is_spare && permission != series.Send,
+    option.is_some(job.spare_window) && permission != series.Send,
     Error(AlreadyRequested),
   )
   let pass_on = fn(reason, refusal) {
@@ -254,6 +253,11 @@ fn attempt(
     Some(at) -> at
     None -> timer.now_ms()
   }
+  // A commit can itself block. Once the mark committed we cannot safely
+  // release it; keep the hold but never start a late provider request.
+  use _ <- result.try(
+    series.check_time(job.spare_window) |> result.map_error(meter_refusal),
+  )
   case
     job.provider.send(ports.Request(
       request_id: request_id,
@@ -280,7 +284,7 @@ fn attempt(
       let code = domain.failure_code(failure)
       let elapsed_ms = timer.now_ms() - started_ms
       let unknown = Error(OutcomeUnknown(code: code, retries: retries))
-      use <- bool.guard(job.is_spare, unknown)
+      use <- bool.guard(option.is_some(job.spare_window), unknown)
       case retry.decide(job.policy, sends, elapsed_ms, failure) {
         retry.Stop -> {
           use spare <- result.try(option.to_result(
@@ -288,20 +292,19 @@ fn attempt(
             OutcomeUnknown(code, retries),
           ))
           let images = dict.size(job.images)
+          let in_time = fn() {
+            retry.fits(job.policy, spare.policy, timer.now_ms() - started_ms)
+          }
           use <- bool.guard(
             !retry.exhausted(job.policy, sends, failure)
               || domain.name(spare.route) == command.route
               || !series.fits(spare, command.input, images)
               || !job.go_on()
-              || !retry.fits(
-              job.policy,
-              spare.policy,
-              timer.now_ms() - started_ms,
-            ),
+              || !in_time(),
             unknown,
           )
           attempt(
-            switched(job, spare, images),
+            Job(..switched(job, spare, images), spare_window: Some(in_time)),
             1,
             1,
             Some(started_ms),

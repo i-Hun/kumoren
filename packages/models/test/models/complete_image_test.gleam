@@ -80,7 +80,7 @@ fn run(
         process.send(maxima, request.maximum_micro)
         reserve
       },
-      mark_sent: fn(_) { Ok(Nil) },
+      mark_sent: fn(_, _) { Ok(Nil) },
       settle: fn(_, _) { Ok(Nil) },
       sent_age_ms: fn(_) { Ok(0) },
     )

@@ -83,8 +83,17 @@ fn complete(
 ) -> Response {
   case answer_note.lines(context.db, grant.turn_id) {
     Error(response) -> response
-    Ok(lines) ->
-      store(context, grant, answer_note.add(text, lines), private_draft)
+    Ok(notes) ->
+      case answer_note.disclosure(context, grant.turn_id, grant.model) {
+        Error(response) -> response
+        Ok(model) ->
+          store(
+            context,
+            grant,
+            answer_note.store(text, model, notes),
+            private_draft,
+          )
+      }
   }
 }
 
