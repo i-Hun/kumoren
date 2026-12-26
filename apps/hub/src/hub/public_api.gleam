@@ -73,6 +73,7 @@ pub type Run {
 
 /// The whole public API.
 pub fn routes() -> List(Route) {
+  let team_hosts = ["teams", "{team}", "sandbox-hosts"]
   list.append(conversation_routes(), [
     Route(Get, ["sign-in"], WithoutSession(browser_session_api.ways)),
     Route(
@@ -122,14 +123,10 @@ pub fn routes() -> List(Route) {
     Route(Post, ["sandbox-hosts"], Answer(hosts_api.allow)),
     Route(Put, ["sandbox-hosts"], Answer(hosts_api.put_company)),
     Route(Delete, ["sandbox-hosts"], Answer(hosts_api.reset_company)),
-    Route(Get, ["teams", "{team}", "sandbox-hosts"], Answer(hosts_api.team)),
-    Route(Post, ["teams", "{team}", "sandbox-hosts"], Answer(hosts_api.allow)),
-    Route(Put, ["teams", "{team}", "sandbox-hosts"], Answer(hosts_api.put_team)),
-    Route(
-      Delete,
-      ["teams", "{team}", "sandbox-hosts"],
-      Answer(hosts_api.reset_team),
-    ),
+    Route(Get, team_hosts, Answer(hosts_api.team)),
+    Route(Post, team_hosts, Answer(hosts_api.allow)),
+    Route(Put, team_hosts, Answer(hosts_api.put_team)),
+    Route(Delete, team_hosts, Answer(hosts_api.reset_team)),
     Route(Get, ["teams", "{team}", "members"], Answer(teams_api.members)),
     Route(
       Put,
