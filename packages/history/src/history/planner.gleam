@@ -11,6 +11,7 @@ import history/domain.{
 }
 import history/size
 import history/verbatim
+import history/weights
 import history/working_copy.{type Line, Line}
 
 /// What the model of this turn can take.
@@ -26,6 +27,9 @@ pub type Limits {
     /// The input of the model, when `input_tokens` is a smaller limit that
     /// asks for a summary early. What the person wrote is sized by this one.
     full_tokens: Int,
+    /// The provider's count for the last request. What was in it is counted
+    /// in its tokens; what was not sent yet stays at one token per byte.
+    density: Option(size.Density),
   )
 }
 
@@ -69,9 +73,6 @@ const instruction_share = 16
 const instruction_limit = 320
 
 const tail_limit = 20_000
-
-/// Room for the user message around an image: its role and its label.
-const image_room = 96
 
 /// Room kept in the request for the instruction that asks for the summary.
 pub fn instruction_tokens(limit: Int) -> Int {
@@ -134,8 +135,19 @@ pub fn plan_session(
       )
     _ -> copy
   }
-  let attempt = plan_copy(events, limits, copy, summary, said, exchanges, _)
-  let opening = tokens(copy.opening, limits.image_tokens)
+  let weight = weights.for_request(events, exchanges, limits.density)
+  let opening = weights.tokens(copy.opening, limits.image_tokens, weight.turn)
+  let attempt = plan_copy(
+    events,
+    limits,
+    copy,
+    summary,
+    said,
+    exchanges,
+    weight,
+    opening,
+    _,
+  )
   // What the person wrote gives way before the turn has to end for its size.
   case attempt(verbatim.budget(limits.full_tokens, opening)) {
     // Under a smaller limit the caller plans again with the whole input.
@@ -153,21 +165,15 @@ fn plan_copy(
   summary: Option(String),
   said: List(String),
   exchanges: List(#(Int, List(String), String)),
+  weight: weights.Weights,
+  opening: Int,
   budget: Int,
 ) -> Plan {
   let limit = limits.input_tokens
-  let tokens = tokens(_, limits.image_tokens)
+  let past_tokens = weights.tokens(_, limits.image_tokens, weight.past)
+  let turn_tokens = weights.tokens(_, limits.image_tokens, weight.turn)
   let questions = verbatim.asked(exchanges)
-  let pairs =
-    list.flat_map(exchanges, fn(exchange) {
-      let #(sequence, asked, answer) = exchange
-      // One cut covers the opening, every correction and the checked answer.
-      list.fold_right(
-        asked,
-        [Line(sequence, ModelReply(answer, "", []))],
-        fn(lines, text) { [Line(sequence, User(text)), ..lines] },
-      )
-    })
+  let pairs = working_copy.exchanges(exchanges)
   let earlier =
     list.map(said, fn(text) { Line(0, User(text)) }) |> verbatim.by_person
   let words = working_copy.said(events) |> verbatim.by_person
@@ -182,15 +188,10 @@ fn plan_copy(
   let past = case summary {
     None -> pairs
     Some(text) ->
-      list.flatten([
-        kept_earlier,
-        [Line(0, User(working_copy.summary_prefix <> text))],
-        pairs,
-      ])
+      list.flatten([kept_earlier, [weights.session_summary(text)], pairs])
   }
-  let opening = tokens(copy.opening)
-  let previous = tokens(past)
-  let steps = tokens(copy.rest)
+  let previous = past_tokens(past)
+  let steps = turn_tokens(copy.rest)
   let fixed = opening + previous
   let total = fixed + steps
   use <- bool.lazy_guard(total <= limit, fn() {
@@ -213,15 +214,15 @@ fn plan_copy(
   let stays_past = fn(cut) {
     list.append(earlier, verbatim.through(questions, cut))
     |> verbatim.newest(budget)
-    |> tokens
+    |> past_tokens
   }
   let stays_local = fn(cut) {
-    verbatim.through(words, cut) |> verbatim.newest(budget) |> tokens
+    verbatim.through(words, cut) |> verbatim.newest(budget) |> turn_tokens
   }
   let smallest =
     opening
-    + minimum(past, cuts, previous, stays_past, tokens)
-    + minimum(copy.rest, local, steps, stays_local, tokens)
+    + minimum(past, cuts, previous, stays_past, past_tokens)
+    + minimum(copy.rest, local, steps, stays_local, turn_tokens)
   use <- bool.guard(smallest > limit, TooLarge(smallest, limit))
   let none = working_copy.no_edits()
   let session =
@@ -232,7 +233,8 @@ fn plan_copy(
       previous,
       limit,
       stays_past,
-      tokens,
+      past_tokens,
+      weight.past,
       none,
     )
   case session {
@@ -249,7 +251,8 @@ fn plan_copy(
           steps,
           limit,
           stays_local,
-          tokens,
+          turn_tokens,
+          weight.turn,
           edits,
         )
       case turn {
@@ -311,6 +314,7 @@ fn compact(
   limit: Int,
   stays: fn(Int) -> Int,
   tokens: fn(List(Line)) -> Int,
+  weight: fn(Line) -> Int,
   edits: working_copy.SummaryEdits,
 ) -> Result(#(Int, Int), NoSummary) {
   use <- bool.guard(cuts == [], Error(NoCut))
@@ -327,9 +331,7 @@ fn compact(
       let source = source + tokens(batch)
       let #(extra, edits) = working_copy.advance(edits, batch, cut)
       let asked =
-        list.fold(batch, asked + extra, fn(cost, line) {
-          cost + size.estimate(line.message)
-        })
+        list.fold(batch, asked + extra, fn(cost, line) { cost + weight(line) })
       let beside = stays(cut)
       let tail = size - source
       let offer =
@@ -387,14 +389,4 @@ fn step(offer: Offer) -> Int {
 
 fn after(lines: List(Line), cut: Int) -> List(Line) {
   list.drop_while(lines, fn(line) { line.sequence <= cut })
-}
-
-fn tokens(lines: List(Line), image_tokens: Int) -> Int {
-  list.fold(lines, 0, fn(total, line) {
-    let image = case line.message {
-      ToolResult(image: Some(_), ..) -> image_tokens + image_room
-      ToolResult(image: None, ..) | System(_) | User(_) | ModelReply(..) -> 0
-    }
-    total + size.estimate(line.message) + image
-  })
 }

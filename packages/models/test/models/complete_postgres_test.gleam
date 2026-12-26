@@ -185,6 +185,8 @@ fn saved_answer(answer: models.Answer) -> ports.SavedAnswer {
     input_tokens: answer.input_tokens,
     output_tokens: answer.output_tokens,
     cache: domain.no_cache,
+    input_bytes: 15,
+    route: "model-a",
   )
 }
 

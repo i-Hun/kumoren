@@ -59,6 +59,7 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Work with code on GitHub | yes | yes | yes |  |
 | A pull request event starts a review | yes | no | yes |  |
 
+- Kumonren sizes sent history by provider tokens.
 - OCE's script calls and tools on demand come from the bundled runtime; its MCP calls use the agent's account.
 - Kumonren: no named approvers.
 
@@ -98,7 +99,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
-| External secret store | no | yes | no | none |
+| External secret store | no | yes | partial | #454 |
 | Rotation of the sealing secret | partial | partial | yes |  |
 
 - Omnara's Docker pools are for demos and it has no Kubernetes provider, but it offers [cloud sandboxes](#not-taken). OCE's Compose driver rejects new agents' authentication.

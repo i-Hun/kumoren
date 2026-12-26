@@ -7,6 +7,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import gleam/uri
+import hub/base_url
 import hub/company.{type Problem, Invalid, Missing}
 import hub/gateway
 import mcp_hub
@@ -43,6 +44,8 @@ pub type SecretError {
   /// The setting with this name is not set, or its value is too short.
   NoGoodSecret(name: String)
   SameSecret(name: String)
+  /// The setting of the secret store that is wrong or missing.
+  BadStore(name: String)
 }
 
 /// Where the hub answers the gateway.
@@ -57,6 +60,13 @@ pub const secret_name = "KUMONREN_MCP_SECRET"
 pub const previous_name = "KUMONREN_MCP_SECRET_PREVIOUS"
 
 const url_name = "KUMONREN_MCP_GATEWAY_URL"
+
+/// The secret store of the company (ADR-0114): both or neither.
+pub const store_address_name = "KUMONREN_VAULT_ADDR"
+
+/// The file with the token of the hub. It is read at each use, so that whoever
+/// renews the token only writes the file.
+pub const store_token_name = "KUMONREN_VAULT_TOKEN_FILE"
 
 const names = [
   "KUMONREN_MCP_CERTIFICATES",
@@ -99,6 +109,7 @@ pub fn read(
         | Error(RepeatedPrevious), _, _
         | Error(PreviousTooShort), _, _
         -> Error(Invalid(previous_name))
+        Error(Store(name)), _, _ -> Error(Invalid(name))
         Ok(vault), Ok(""), Ok(_) ->
           Ok(
             Some(Settings(
@@ -125,6 +136,7 @@ pub fn vault(get: Get) -> Result(mcp_hub.Vault, SecretError) {
       Repeated | TooShort -> NoGoodSecret(secret_name)
       PreviousTooShort -> NoGoodSecret(previous_name)
       SamePrevious | RepeatedPrevious -> SameSecret(previous_name)
+      Store(name) -> BadStore(name)
     }
   })
 }
@@ -134,6 +146,7 @@ pub fn secret_error_to_string(error: SecretError) -> String {
   case error {
     NoGoodSecret(name:) -> name <> " is not set or too short"
     SameSecret(name:) -> name <> " is the same as " <> secret_name
+    BadStore(name:) -> name <> " is missing or wrong"
   }
 }
 
@@ -146,10 +159,57 @@ type VaultRefusal {
   SamePrevious
   /// The previous secret is one of the other secrets of the hub.
   RepeatedPrevious
+  /// This setting of the secret store is wrong or missing.
+  Store(name: String)
 }
 
 /// The `Error` names the setting that is wrong.
 fn vault_of(
+  get: Get,
+  secret: String,
+  others: List(String),
+) -> Result(mcp_hub.Vault, VaultRefusal) {
+  sealing_vault(get, secret, others) |> result.try(with_secret_store(get, _))
+}
+
+/// The same vault, which reads the secret store too when it is set up. An `http`
+/// address is for a proxy of the store on the same computer only, such as Vault
+/// Agent: the token must not cross a network in clear text.
+fn with_secret_store(
+  get: Get,
+  vault: mcp_hub.Vault,
+) -> Result(mcp_hub.Vault, VaultRefusal) {
+  let address = get(store_address_name) |> option.unwrap("")
+  let file = get(store_token_name) |> option.unwrap("")
+  case address, file {
+    "", "" -> Ok(vault)
+    "", _ -> Error(Store(store_address_name))
+    _, "" -> Error(Store(store_token_name))
+    _, _ ->
+      case private(address) {
+        True -> Ok(mcp_hub.store_keys.reading(vault, address, file))
+        False -> Error(Store(store_address_name))
+      }
+  }
+}
+
+/// `https`, or `http` that does not leave this computer.
+fn private(address: String) -> Bool {
+  case base_url.check(address, or: Nil), uri.parse(address) {
+    Ok(Nil), Ok(url) ->
+      case url.scheme, url.host {
+        Some("https"), _
+        | Some("http"), Some("localhost")
+        | Some("http"), Some("127.0.0.1")
+        | Some("http"), Some("::1")
+        -> True
+        _, _ -> False
+      }
+    _, _ -> False
+  }
+}
+
+fn sealing_vault(
   get: Get,
   secret: String,
   others: List(String),

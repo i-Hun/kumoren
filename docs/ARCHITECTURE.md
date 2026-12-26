@@ -75,7 +75,7 @@ Approvals: [ADR-0051](adr/0051-held-call-continues-once.md).
 
 **Context.** Each model request carries earlier successful exchanges. An exchange includes the opening question, its read corrections in order and the checked answer. Nothing else from earlier turns enters; full journals stay.
 
-A large tool result is shortened in the working copy; the model reads it back in parts and, with `edit_result`, may remove, shorten or retell it. A long copy gets older work summarised, [keeping people's words](adr/0014-kumonren-engine.md#conversation), a paid request. The [session summary](adr/0014-kumonren-engine.md#conversation) carries forward. A context that cannot fit ends the turn with `context_too_large`, and nothing is sent. `KUMONREN_CONTEXT_TOKENS` limits it, counting a byte as a token, above real counts.
+The working copy shortens large tool results. The model can read them in parts or remove, shorten or retell them with `edit_result`. Paid summaries [keep people's words](adr/0014-kumonren-engine.md#conversation); session summaries carry forward. Under `KUMONREN_CONTEXT_TOKENS`, measured content uses the provider's last token density plus 10%; everything else costs one token per byte. If nothing fits, `context_too_large` ends the turn without sending.
 
 **Two profiles.** Required `KUMONREN_MODEL_PROFILE`: `free` for strong models, `guided` for weaker or local ones. It changes no right or limit. The comparison agent keeps prompt and tools; shortening and summaries still follow the profile. Upgrade the hub first. Finish running turns before upgrading or switching.
 

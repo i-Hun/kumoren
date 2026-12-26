@@ -1,7 +1,9 @@
 //// How much room a message takes in a request. Pure.
 
 import gleam/bit_array
+import gleam/int
 import gleam/json.{type Json}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import history/domain.{
   type Message, type ToolCall, ModelReply, System, ToolResult, User,
@@ -12,6 +14,28 @@ import history/domain.{
 /// of the message JSON are charged separately, so a token, which holds at
 /// least one byte, stays within the estimate.
 const message_room = 16
+
+/// What the provider counted for the last measured request: its tokens and the
+/// bytes of its input.
+pub type Density {
+  Density(tokens: Int, bytes: Int)
+}
+
+/// A token holds rarely more bytes than this; a smaller count is not believed.
+const most_bytes_per_token = 8
+
+/// The tokens of something of `estimate` bytes that the provider has seen. A
+/// tenth is added for text denser than the request as a whole, and the result
+/// never exceeds the estimate. Without a measurement the estimate stands.
+pub fn weigh(estimate: Int, density: Option(Density)) -> Int {
+  case density {
+    Some(Density(tokens:, bytes:)) if tokens > 0 && bytes > 0 -> {
+      let scaled = { estimate * tokens * 11 + bytes * 10 - 1 } / { bytes * 10 }
+      int.clamp(scaled, min: estimate / most_bytes_per_token, max: estimate)
+    }
+    Some(Density(..)) | None -> estimate
+  }
+}
 
 /// Bytes the text takes in the JSON message, without the quotes around it.
 /// The caller keeps the stored summary within `summary_bytes` by this count.

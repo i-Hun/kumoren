@@ -5,6 +5,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import mcp_hub/catalog.{type Server}
 import mcp_hub/ports
+import mcp_hub/secret_store
 import mcp_hub/sign_in.{type Grant}
 import mcp_hub/vault.{type Sealed}
 
@@ -14,6 +15,8 @@ pub type Refusal {
   NotConnected(server: String)
   /// Also a key that may not go to the server as it is now.
   Store(ports.StoreError)
+  /// The key stays in the secret store of the company, which does not answer.
+  SecretStoreAway(server: String)
 }
 
 /// The header and the value, or nothing when a server without personal keys has
@@ -84,9 +87,25 @@ pub fn grant(
   }
 }
 
+/// Only a shared key can stay in the secret store: what a person got at a sign-in
+/// is the hub's to keep.
 fn open(keys: ports.Keys, sealed: Sealed) -> Result(String, Refusal) {
-  vault.open(keys.vault, sealed)
-  |> result.replace_error(defect(sealed.server, "does not open"))
+  use text <- result.try(
+    vault.open(keys.vault, sealed)
+    |> result.replace_error(defect(sealed.server, "does not open")),
+  )
+  case sealed.owner {
+    vault.Person(_) -> Ok(text)
+    vault.Everybody ->
+      vault.value(keys.vault, text)
+      |> result.map_error(fn(failure) {
+        case failure {
+          secret_store.Away -> SecretStoreAway(sealed.server)
+          secret_store.Unfit(why:) ->
+            defect(sealed.server, "cannot be read: " <> why)
+        }
+      })
+  }
 }
 
 pub fn defect(name: String, why: String) -> Refusal {

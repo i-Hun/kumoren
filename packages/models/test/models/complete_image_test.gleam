@@ -187,6 +187,8 @@ pub fn a_replay_reads_no_image_test() -> Nil {
       input_tokens: 5,
       output_tokens: 7,
       cache: domain.no_cache,
+      input_bytes: 0,
+      route: "model-a",
     )
   use route <- list.each([seeing_route(), blind_route()])
   let #(outcome, seen, _, sent) = run(route, asked, Ok(Nil), Some(saved))

@@ -6,6 +6,8 @@
 
 **Proposed, for spend limits:** [0110](0110-limits-of-a-day-and-a-month.md) Limits of a day and a month.
 
+**Proposed, for the wiki:** [0112](0112-wiki-pages.md) Wiki pages.
+
 **Superseded:** [0001](0001-control-plane-and-runtime-boundary.md) Runtime boundary (→ 0041, 0045, 0046); [0008](0008-code-sandbox.md) Code sandbox (→ 0041, 0045, 0046, 0050); [0012](0012-license-open-core.md) Open core (→ 0021); [0015](0015-reference-platforms.md) Reference platforms (→ [References](../REFERENCES.md)); [0028](0028-workspace-snapshots-two-archives.md) Snapshots (→ 0041); [0035](0035-provenance-modes.md) Provenance (→ 0044, [References](../REFERENCES.md)); [0037](0037-repository-boundaries.md) Six repositories (→ 0040); [0052](0052-no-object-storage-yet.md) No object storage yet (→ 0071).
 
 A new decision is one file up to a page: context, decision, alternatives with reasons, consequences. If a decision changes, add a new file and mark the old one. 0010 and 0048 were withdrawn by the owner; the web UI is decided in 0036.
@@ -14,4 +16,4 @@ Decisions 0001–0039 were written together with a 19-chapter specification draf
 
 **Accepted for conversations:** [0057](0057-list-and-removal-of-conversations.md) List and removal of conversations; [0095](0095-conversation-states-in-the-list.md) Who waits and who works in the list; [0111](0111-wake-on-background-command.md) Wake on a background command.
 
-**Proposed, with its code:** [0083](0083-sandbox-hosts-per-team.md) Sandbox hosts per team; [0104](0104-agent-templates.md) Agent templates; [0105](0105-who-sees-spend.md) Who sees spend and sets limits; [0107](0107-mcp-servers-in-the-web.md) MCP servers in the web; [0108](0108-sign-in-found-from-the-address.md) Sign-in found from the address; [0109](0109-images-that-an-agent-makes.md) Images that an agent makes; [0110](0110-voice-messages-and-spoken-answers.md) Voice messages and spoken answers; [0112](0112-wiki-pages.md) Wiki pages.
+**Proposed, with its code:** [0083](0083-sandbox-hosts-per-team.md) Sandbox hosts per team; [0104](0104-agent-templates.md) Agent templates; [0105](0105-who-sees-spend.md) Who sees spend and sets limits; [0107](0107-mcp-servers-in-the-web.md) MCP servers in the web; [0108](0108-sign-in-found-from-the-address.md) Sign-in found from the address; [0109](0109-images-that-an-agent-makes.md) Images that an agent makes; [0110](0110-voice-messages-and-spoken-answers.md) Voice messages and spoken answers; [0114](0114-keys-from-a-secret-store.md) Keys from a secret store.

@@ -99,7 +99,8 @@ fn first(
         }
         // The provider is silent. The person waits for no other one: a key that is
         // there counts as good.
-        Error(server_key.Store(ports.StoreUnavailable)) ->
+        Error(server_key.Store(ports.StoreUnavailable))
+        | Error(server_key.SecretStoreAway(_)) ->
           on([name, ..tried], fn(name, url, person) {
             server_key.grant(keys, name, url, person) |> result.replace(Nil)
           })

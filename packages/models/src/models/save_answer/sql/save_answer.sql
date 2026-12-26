@@ -7,6 +7,8 @@ insert into models.answer (
   input_tokens,
   output_tokens,
   cached_input_tokens,
-  cache_write_tokens
+  cache_write_tokens,
+  input_bytes,
+  route
 )
-values ($1, $2, $3, $4, $5, $6, $7, $8);
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);

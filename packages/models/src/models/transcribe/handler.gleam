@@ -34,6 +34,25 @@ pub type Transcriber {
   )
 }
 
+/// The model, the version and the price are held to the rules of a route.
+pub fn priced(
+  model: String,
+  price_version: String,
+  minute_price: Int,
+  send: fn(BitArray) -> Result(String, ports.Interrupted),
+) -> Result(Transcriber, domain.Invalid) {
+  domain.route(
+    name: model,
+    price_version:,
+    input_price: minute_price,
+    output_price: minute_price,
+    max_output_tokens: 1,
+  )
+  |> result.map(fn(_) {
+    Transcriber(model:, price_version:, minute_price:, send:)
+  })
+}
+
 /// Every command is a new request with its own money: there is no replay,
 /// because no text is kept.
 pub type Command {

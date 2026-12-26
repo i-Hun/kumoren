@@ -72,6 +72,10 @@ pub type SavedAnswer {
     input_tokens: Int,
     output_tokens: Int,
     cache: domain.Cache,
+    /// The bytes of the input that `input_tokens` counted, 0 when unknown.
+    input_bytes: Int,
+    /// The model the request was routed to, "" when unknown.
+    route: String,
   )
 }
 
