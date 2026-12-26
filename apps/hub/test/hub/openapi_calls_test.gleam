@@ -39,6 +39,7 @@ import hub/openapi_speech_calls
 import hub/openapi_team_calls
 import hub/openapi_trigger_calls
 import hub/openapi_webhook_calls
+import hub/openapi_wiki_calls
 import hub/send_support
 import hub/support
 import rights
@@ -57,12 +58,14 @@ type Area {
   Keys
   Notifications
   Triggers
+  Wiki
   /// Whatever no other area takes, so also an operation that nobody calls.
   Rest
 }
 
 fn area(path: String) -> Area {
   case path {
+    "/api/v1/wiki/" <> _ -> Wiki
     "/api/v1/memories" <> _ | "/api/v1/teams/{team}/memories" <> _ -> Memories
     "/api/v1/teams/{team}/board" <> _ -> Board
     "/api/v1/teams"
@@ -118,6 +121,10 @@ pub fn every_operation_on_triggers_answers_as_described_test() -> Nil {
   walk(Triggers)
 }
 
+pub fn every_operation_on_the_wiki_answers_as_described_test() -> Nil {
+  walk(Wiki)
+}
+
 pub fn every_other_operation_answers_as_described_test() -> Nil {
   walk(Rest)
 }
@@ -138,6 +145,7 @@ fn walk(wanted: Area) -> Nil {
     Keys -> openapi_key_calls.key_operation(of)
     Notifications -> openapi_webhook_calls.webhook_operation(of)
     Triggers -> openapi_trigger_calls.trigger_operation(of)
+    Wiki -> openapi_wiki_calls.wiki_operation(of)
     Rest -> other_operation(of)
   }
 }

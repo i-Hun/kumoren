@@ -8,6 +8,8 @@
 
 **Proposed, for skill suggestions:** [0112](0112-a-skill-suggestion-lives-in-the-turn.md) A skill suggestion lives in the turn.
 
+**Proposed, for the wiki:** [0112](0112-wiki-pages.md) Wiki pages.
+
 **Superseded:** [0001](0001-control-plane-and-runtime-boundary.md) Runtime boundary (→ 0041, 0045, 0046); [0008](0008-code-sandbox.md) Code sandbox (→ 0041, 0045, 0046, 0050); [0012](0012-license-open-core.md) Open core (→ 0021); [0015](0015-reference-platforms.md) Reference platforms (→ [References](../REFERENCES.md)); [0028](0028-workspace-snapshots-two-archives.md) Snapshots (→ 0041); [0035](0035-provenance-modes.md) Provenance (→ 0044, [References](../REFERENCES.md)); [0037](0037-repository-boundaries.md) Six repositories (→ 0040); [0052](0052-no-object-storage-yet.md) No object storage yet (→ 0071).
 
 A new decision is one file up to a page: context, decision, alternatives with reasons, consequences. If a decision changes, add a new file and mark the old one. 0010 and 0048 were withdrawn by the owner; the web UI is decided in 0036.

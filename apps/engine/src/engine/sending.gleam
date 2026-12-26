@@ -81,6 +81,16 @@ fn all() -> List(#(String, fn(String) -> TurnTool)) {
       "Search the memory of earlier conversations: facts, preferences and decisions.",
       object([#("query", "string", "What to look for.")]),
     )),
+    #("wiki_search", agent_loop.shared_tool(
+      _,
+      "Search the wiki: pages about projects and people, with the sources of what they say. An empty query lists pages.",
+      object([#("query", "string", "Words that the page holds.")]),
+    )),
+    #("wiki_read", agent_loop.shared_tool(
+      _,
+      "Read one page of the wiki.",
+      object([#("id", "string", "The id as wiki_search gives it.")]),
+    )),
     #("remember", agent_loop.recorded_tool(
       _,
       "Remember a durable fact for your person, for later conversations.",
