@@ -18,8 +18,6 @@ import triggers/domain
 import triggers/fire/handler as firing
 import triggers/fire/postgres as fire_postgres
 import triggers/manage/postgres as manage
-import triggers/receive/handler as receiving
-import triggers/receive/postgres as receive_postgres
 import triggers/runs/postgres as runs
 
 pub const prompt_limit = domain.prompt_limit
@@ -36,6 +34,11 @@ pub const once = domain.Once
 pub const cron = domain.Cron
 
 pub const event = domain.Event
+
+pub type Only =
+  domain.Only
+
+pub const only = domain.Only
 
 pub type Check =
   domain.Check
@@ -64,6 +67,8 @@ pub const unknown_zone = domain.UnknownZone
 
 pub const never_starts = domain.NeverStarts
 
+pub const invalid_filter = domain.InvalidFilter
+
 /// The code of what is wrong with a draft.
 pub fn code(invalid: Invalid) -> String {
   case invalid {
@@ -74,6 +79,7 @@ pub fn code(invalid: Invalid) -> String {
     domain.NeverStarts -> "never_starts"
     domain.InvalidHeader -> "invalid_header"
     domain.InvalidScript -> "invalid_script"
+    domain.InvalidFilter -> "invalid_filter"
   }
 }
 
@@ -99,20 +105,29 @@ pub type Run {
 pub fn expression(plan: Plan) -> Option(#(String, String)) {
   case plan {
     domain.Cron(expression:, zone:) -> Some(#(expression, zone))
-    domain.Once(_) | domain.Event(_) -> None
+    domain.Once(_) | domain.Event(..) -> None
   }
 }
 
 /// How the events of a plan are checked, and in which header; none of a time.
 pub fn checked_by(plan: Plan) -> Option(#(String, String)) {
   case plan {
-    domain.Event(check:) ->
+    domain.Event(check:, ..) ->
       case check {
         domain.Standard -> Some(#("standard", "webhook-signature"))
         domain.Signed(header:) -> Some(#("signed", header))
         domain.Token(header:) -> Some(#("token", header))
       }
     domain.Once(_) | domain.Cron(..) -> None
+  }
+}
+
+/// The field and the values that a plan of events is narrowed to, if it is.
+pub fn narrowed_to(plan: Plan) -> Option(#(String, List(String))) {
+  case plan {
+    domain.Event(only: Some(domain.Only(field:, values:)), ..) ->
+      Some(#(field, values))
+    domain.Event(only: None, ..) | domain.Once(_) | domain.Cron(..) -> None
   }
 }
 
@@ -233,7 +248,7 @@ pub fn resume(
     [manage.Stored(paused: False, ..), ..] -> Ok(Nil)
     [manage.Stored(plan:, next_at:, ..), ..] -> {
       use start <- result.try(case plan {
-        domain.Event(_) -> Ok(None)
+        domain.Event(..) -> Ok(None)
         // A single time that has run has nothing to go on with.
         domain.Once(_) ->
           Ok(
@@ -291,63 +306,6 @@ pub fn end(
     Refused(note:) -> #("refused", note, "")
   }
   runs.end(db, run.trigger_id, run.slot, state, note, conversation)
-}
-
-/// An event that another program sent to a trigger.
-pub type Event =
-  receiving.Event
-
-pub const incoming = receiving.Event
-
-/// How many events of one trigger wait to be sent.
-pub const waiting_limit = receiving.waiting_limit
-
-pub type Received {
-  Accepted
-  /// Taken before.
-  Repeated
-}
-
-pub type NotReceived {
-  /// No such trigger, or its check did not pass.
-  Unauthorized
-  TriggerPaused
-  /// The body is not text.
-  NotText
-  /// `waiting_limit` of its events wait.
-  Busy
-  NotTaken(storage.Failure)
-}
-
-/// The secret that the program of a trigger shows. `master` is a secret of the
-/// installation: the same one gives the same answer again.
-pub fn secret(master: String, id: String) -> String {
-  receiving.secret(master, id)
-}
-
-/// Takes an event and adds its run, once. `now` is in seconds since 1970.
-pub fn receive(
-  db: pog.Connection,
-  master master: String,
-  event event: Event,
-  now now: Int,
-) -> Result(Received, NotReceived) {
-  receiving.handle(receive_postgres.store(db), master, event, now:)
-  |> result.map(fn(received) {
-    case received {
-      receiving.Accepted -> Accepted
-      receiving.Repeated -> Repeated
-    }
-  })
-  |> result.map_error(fn(reason) {
-    case reason {
-      receiving.Unauthorized -> Unauthorized
-      receiving.TriggerPaused -> TriggerPaused
-      receiving.NotText -> NotText
-      receiving.TooMany -> Busy
-      receiving.NotStored(failure) -> NotTaken(failure)
-    }
-  })
 }
 
 /// Says where a run with a script goes, before its message is stored.

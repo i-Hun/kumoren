@@ -49,7 +49,7 @@ fn listen(context: Context, key: api_keys.Created) -> Nil {
     webhooks.turn_on(
       context.db,
       settings,
-      key_id: key.id,
+      owner: key.id,
       url: webhook_support.url,
     )
   Nil

@@ -1,9 +1,6 @@
 //// What the hub does with a due trigger, on PostgreSQL.
 
-import gleam/bit_array
-import gleam/crypto
 import gleam/http
-import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -17,6 +14,7 @@ import hub/trigger_loop
 import people
 import session_queue
 import sessions
+import trigger_events
 import triggers
 import wisp/simulate
 
@@ -146,6 +144,8 @@ pub fn a_new_event_with_the_same_body_as_a_cancelled_run_keeps_its_script_test()
   use context <- with_hub
   let context = support.with_sandboxes(context)
   support.drain(context)
+  let master = "a secret of the installation, long enough"
+  let context = Context(..context, event_secret: Some(master))
   let name = support.fresh("alarm")
   let first = support.fresh("Working")
   let assert #(202, _) = support.message(context, name, first)
@@ -155,38 +155,28 @@ pub fn a_new_event_with_the_same_body_as_a_cancelled_run_keeps_its_script_test()
       "Disk",
       "Find the cause.",
       Some(name),
-      triggers.event(triggers.standard),
+      triggers.event(triggers.token("x-token"), None),
       Some("./check-disk"),
     )
-  let time = now()
-  let assert Ok(id) =
-    triggers.create(context.db, person_id: "local", draft:, now: time)
-  let master = "a secret of the installation, long enough"
-  let assert "whsec_" <> encoded = triggers.secret(master, id)
-  let assert Ok(secret) = bit_array.base64_decode(encoded)
-  // Standard Webhooks names each event by its signed id, not by the body.
-  let send = fn(event_id: String) {
-    let stamp = int.to_string(time)
-    let signature =
-      <<event_id:utf8, ".":utf8, stamp:utf8, ".disk full":utf8>>
-      |> crypto.hmac(crypto.Sha256, secret)
-      |> bit_array.base64_encode(True)
-    let headers = [
-      #("webhook-id", event_id),
-      #("webhook-timestamp", stamp),
-      #("webhook-signature", "v1," <> signature),
-    ]
-    let event = triggers.incoming(id, headers, <<"disk full":utf8>>)
-    assert triggers.receive(context.db, master:, event:, now: time)
-      == Ok(triggers.Accepted)
-    trigger_loop.pass(context, now: time)
+  // A token hook deduplicates by body. Two hooks produce distinct runs
+  // with identical messages in this conversation.
+  let send = fn() {
+    let assert Ok(id) =
+      triggers.create(context.db, person_id: "local", draft:, now: now())
+    let request =
+      simulate.request(http.Post, "/hooks/" <> id)
+      |> simulate.header("x-token", trigger_events.secret(master, id))
+      |> simulate.string_body("disk full")
+    let assert #(202, _) = support.send(context, request)
+    trigger_loop.pass(context, now: now())
+    assert ended(context, "local", id) == triggers.Sent(name)
   }
-  send("first")
+  send()
   let assert [_, queued] = messages(context, name)
   assert session_queue.cancel(context.db, name, queued.sequence) == Ok(Nil)
   let #(key, claim) = support.claim_until(context, first, 100)
   end_turn(context, claim, key)
-  send("second")
+  send()
   let #(key, claim) = support.claim_until(context, queued.text, 100)
   assert string.contains(claim, "\"script\":{\"command\":\"./check-disk\"")
   end_turn(context, claim, key)
@@ -279,7 +269,7 @@ pub fn an_event_of_a_program_becomes_a_message_test() -> Nil {
       "Alarm",
       "Find the cause.",
       None,
-      triggers.event(triggers.token("x-token")),
+      triggers.event(triggers.token("x-token"), None),
       None,
     )
   let assert Ok(id) =
@@ -291,7 +281,7 @@ pub fn an_event_of_a_program_becomes_a_message_test() -> Nil {
       |> simulate.string_body(text)
     support.send(context, request).0
   }
-  let token = triggers.secret(master, id)
+  let token = trigger_events.secret(master, id)
   assert send(context, "wrong", "disk full") == 401
   assert send(context, token, "disk full") == 202
   assert send(context, token, "disk full") == 202

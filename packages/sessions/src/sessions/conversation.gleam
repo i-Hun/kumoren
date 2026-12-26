@@ -5,6 +5,8 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import pog
+import sessions/domain
+import sessions/refusal.{type Refusal}
 import sessions/sql
 import storage
 
@@ -78,6 +80,20 @@ pub fn read(
   }
 }
 
+/// The done turn of the session that ran before this one.
+pub fn previous_turn(
+  db: pog.Connection,
+  turn_id: String,
+) -> Result(Option(String), storage.Failure) {
+  use found <- result.map(
+    sql.previous_turn(db, turn_id) |> result.map_error(storage.failure),
+  )
+  case found.rows {
+    [row, ..] -> Some(row.turn_id)
+    [] -> None
+  }
+}
+
 /// The summary saved under this key and the last message sequence that it
 /// covers.
 pub fn find(
@@ -94,12 +110,12 @@ pub fn find(
   }
 }
 
-/// `UnsafeCut`: the summary covers no more than an older one, or a message that
-/// is no finished exchange. `KeyReused`: the key belongs to another summary.
-pub type Outcome {
-  Saved
-  UnsafeCut
-  KeyReused
+fn failed(failure: storage.Failure) -> Refusal {
+  case failure {
+    storage.Unavailable -> refusal.TryAgain
+    storage.Constraint(name) -> refusal.StoreDefect(name)
+    storage.Defect(detail) -> refusal.StoreDefect(detail)
+  }
 }
 
 /// Called under the session and turn locks in the claim transaction. Check
@@ -110,25 +126,27 @@ pub fn save(
   key: String,
   through: Int,
   text: String,
-) -> Result(Outcome, storage.Failure) {
-  use found <- result.try(find(tx, turn_id, key))
+) -> Result(Nil, Refusal) {
+  use found <- result.try(find(tx, turn_id, key) |> result.map_error(failed))
   case found {
-    Some(#(cut, body)) if cut == through && body == text -> Ok(Saved)
-    Some(_) -> Ok(KeyReused)
+    Some(#(cut, body)) if cut == through && body == text -> Ok(Nil)
+    Some(_) -> Error(refusal.RequestKeyReused)
     None -> {
-      use place <- result.try(latest(tx, turn_id))
-      case place {
-        None -> Ok(UnsafeCut)
-        Some(place) -> {
-          use saved <- result.map(
-            sql.save_summary(tx, turn_id, key, through, text, place.through)
-            |> result.map_error(storage.failure),
-          )
-          case saved.rows {
-            [] -> UnsafeCut
-            [_, ..] -> Saved
-          }
-        }
+      use place <- result.try(latest(tx, turn_id) |> result.map_error(failed))
+      // The queue may have been reordered, so progress is a position and the
+      // statement compares it.
+      let covered = case place {
+        Some(place) -> place.through
+        None -> 0
+      }
+      use saved <- result.try(
+        sql.save_summary(tx, turn_id, key, through, text, covered)
+        |> result.map_error(storage.failure)
+        |> result.map_error(failed),
+      )
+      case saved.rows {
+        [] -> Error(refusal.Rejected(domain.InvalidSequence))
+        [_, ..] -> Ok(Nil)
       }
     }
   }

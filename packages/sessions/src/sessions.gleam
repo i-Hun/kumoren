@@ -482,6 +482,9 @@ pub fn close_stopped(store: TurnStore) -> Result(Option(String), Refusal) {
 /// and the later ones in full. Only turns that ended with an answer count.
 pub const prior_exchanges = conversation.read
 
+/// The done turn of the session that ran before this one.
+pub const previous_turn = conversation.previous_turn
+
 /// The summary that was saved under this key, with the last message sequence
 /// that it covers.
 pub const find_summary = conversation.find
@@ -495,14 +498,8 @@ pub fn save_summary(
   through: Int,
   text: String,
 ) -> Result(Nil, Refusal) {
-  case conversation.save(tx, turn_id, key, through, text) {
-    Ok(conversation.Saved) -> Ok(Nil)
-    Ok(conversation.KeyReused) -> Error(RequestKeyReused)
-    Ok(conversation.UnsafeCut) -> Error(InvalidSequence)
-    Error(storage.Unavailable) -> Error(TryAgain)
-    Error(storage.Constraint(name)) -> Error(StoreDefect(name))
-    Error(storage.Defect(detail)) -> Error(StoreDefect(detail))
-  }
+  conversation.save(tx, turn_id, key, through, text)
+  |> result.map_error(refused)
 }
 
 /// For the operator: the turns of all sessions and whether the database answers.

@@ -16,6 +16,14 @@ pub fn id(turn_id: String, call_id: String) -> String {
   string.lowercase(bit_array.base16_encode(digest)) |> string.slice(0, 32)
 }
 
+fn narrowed(plan: triggers.Plan) -> String {
+  case triggers.narrowed_to(plan) {
+    Some(#(field, values)) ->
+      " whose " <> field <> " is " <> string.join(values, " or ")
+    None -> ""
+  }
+}
+
 /// One trigger of a person, in one or two lines.
 pub fn line(trigger: triggers.Trigger) -> String {
   let starts = case
@@ -23,7 +31,7 @@ pub fn line(trigger: triggers.Trigger) -> String {
     triggers.checked_by(trigger.plan)
   {
     Some(#(cron, zone)), _ -> "cron \"" <> cron <> "\" in " <> zone
-    None, Some(_) -> "on an event"
+    None, Some(_) -> "on an event" <> narrowed(trigger.plan)
     None, None -> "once"
   }
   let next = case trigger.paused, trigger.next_at {

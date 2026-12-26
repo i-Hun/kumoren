@@ -1,8 +1,9 @@
-//// The calls of the operations on the notifications of a key: success and each
-//// error.
+//// The calls of the operations on the notifications of a key and of a person:
+//// success and each error.
 
 import gleam/http.{Delete, Get, Put}
 import gleam/http/request
+import gleam/json
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -15,10 +16,63 @@ import hub/support
 import hub/webhook_support
 import people
 import webhooks
+import wisp/simulate
 
 pub fn webhook_operation(of: Operation) -> Nil {
   use db <- support.with_database
   let context = webhook_support.hub(db, "hooks.example.com")
+  case of.path {
+    "/api/v1/notifications" -> own(of, context)
+    _ -> of_a_key(of, context)
+  }
+}
+
+/// The token is the local user: their address is switched off at the end, or
+/// the turns of other tests would be told there.
+fn own(of: Operation, context: Context) -> Nil {
+  let call = fn(method) {
+    simulate.request(method, "/api/v1/notifications")
+    |> simulate.header("authorization", "Bearer " <> support.access_token)
+  }
+  let set = fn(url) {
+    call(Put) |> simulate.json_body(json.object([#("url", json.string(url))]))
+  }
+  let ask = fn(context, status, request) {
+    openapi_calls.expect(context, of, status, request)
+  }
+  let url = webhook_support.url
+  let read = call(Get)
+  let after = fn(value) { request.set_query(read, [#("after", value)]) }
+  let off = Context(..context, webhooks: None)
+  let answers = case of.method {
+    Get -> [
+      ask(context, 200, read),
+      ask(context, 422, after("-1")),
+      ..openapi_key_calls.failures(of, context, read)
+    ]
+    Put ->
+      list.flatten([
+        [
+          ask(context, 200, set(url)),
+          ask(context, 422, set("hooks.example.com")),
+          ask(context, 422, set("https://other.example.com/")),
+          ask(off, 409, set(url)),
+        ],
+        openapi_key_calls.bad_bodies(of, context, set(url)),
+        openapi_key_calls.failures(of, context, set(url)),
+      ])
+    Delete -> [
+      ask(context, 204, call(Delete)),
+      ..openapi_key_calls.failures(of, context, call(Delete))
+    ]
+    _ -> panic as "no calls test for a method of notifications"
+  }
+  openapi_calls.covered(of, answers)
+  let assert #(204, _) = support.send(context, call(Delete))
+  Nil
+}
+
+fn of_a_key(of: Operation, context: Context) -> Nil {
   let key = key_support.key(context, people.local_user.id).id
   case of.method {
     Get -> read(of, context, key)
@@ -41,9 +95,10 @@ fn read(of: Operation, context: Context, key_id: String) -> Nil {
   let assert Ok(Nil) =
     webhooks.add(
       context.db,
-      key_id:,
+      owner: key_id,
       turn_id: "t1",
       conversation: "orders",
+      team: None,
       state: webhooks.Done,
     )
   let shown = ask(200, plain)

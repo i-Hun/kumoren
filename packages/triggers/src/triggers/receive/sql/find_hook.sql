@@ -3,6 +3,8 @@ select
   t.check_kind,
   coalesce(t.check_header, '') as check_header,
   t.salt,
+  coalesce(t.only_field, '') as only_field,
+  coalesce(t.only_values, '{}') as only_values,
   t.paused,
   (
     select count(*) from triggers.run r

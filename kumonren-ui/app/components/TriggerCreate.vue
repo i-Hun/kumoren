@@ -26,6 +26,8 @@ const cron = ref('')
 const zone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone)
 const check = ref<'standard' | 'signed' | 'token'>('standard')
 const header = ref('')
+const field = ref('')
+const values = ref('')
 const team = ref(personal)
 const conversation = ref(fresh)
 const script = ref('')
@@ -55,10 +57,26 @@ const places = computed(() => [
 watch(team, () => (conversation.value = fresh))
 
 const needsHeader = computed(() => kind.value === 'event' && check.value !== 'standard')
+/** The values that the person wrote, between commas. */
+const wanted = computed(() =>
+  values.value
+    .split(',')
+    .map((one) => one.trim())
+    .filter((one) => one !== ''),
+)
+const only = computed(() =>
+  field.value.trim() === '' && wanted.value.length === 0
+    ? undefined
+    : { field: field.value.trim(), values: wanted.value },
+)
+/** Both fields of the filter, or neither. */
+const halfFilter = computed(
+  () => only.value !== undefined && (only.value.field === '' || only.value.values.length === 0),
+)
 const when = computed(() => {
   if (kind.value === 'once') return at.value !== ''
   if (kind.value === 'cron') return cron.value.trim() !== '' && zone.value.trim() !== ''
-  return !needsHeader.value || header.value.trim() !== ''
+  return !halfFilter.value && (!needsHeader.value || header.value.trim() !== '')
 })
 const valid = computed(() => name.value.trim() !== '' && prompt.value.trim() !== '' && when.value)
 
@@ -73,7 +91,11 @@ function body(): Body {
     ...(kind.value === 'once' && { at: new Date(at.value).toISOString() }),
     ...(kind.value === 'cron' && { cron: cron.value.trim(), zone: zone.value.trim() }),
     ...(kind.value === 'event' && {
-      event: { check: check.value, ...(needsHeader.value && { header: header.value.trim() }) },
+      event: {
+        check: check.value,
+        ...(needsHeader.value && { header: header.value.trim() }),
+        ...(only.value && { only: only.value }),
+      },
     }),
   }
 }
@@ -89,7 +111,7 @@ async function create() {
       if (path && secret) {
         emit('events', { name: wanted.name, address: `${window.location.origin}${path}`, secret })
       }
-      name.value = prompt.value = script.value = ''
+      name.value = prompt.value = script.value = field.value = values.value = ''
     } else {
       // The hub takes no request key here: a second try may make a second one.
       lost.value = mayRepeat(answer.status)
@@ -138,6 +160,15 @@ async function create() {
         </UFormField>
         <UFormField v-if="needsHeader" label="Header">
           <UInput v-model="header" class="w-full font-mono" placeholder="x-signature" />
+        </UFormField>
+        <UFormField
+          label="Only when this field"
+          help="Of the JSON of the event, with dots for a field inside another. Empty: every event starts the agent."
+        >
+          <UInput v-model="field" class="w-full font-mono" placeholder="action" />
+        </UFormField>
+        <UFormField label="Is one of" help="Values between commas.">
+          <UInput v-model="values" class="w-full font-mono" placeholder="opened, synchronize" />
         </UFormField>
       </template>
       <UFormField v-if="teams.length > 1" label="Agent">

@@ -2,6 +2,7 @@
 
 import gleam/erlang/process
 import gleam/list
+import gleam/option.{None}
 import webhooks/deliver/handler
 import webhooks/domain
 import webhooks/ports.{type Message, type Store, Message, Store}
@@ -14,6 +15,7 @@ const message =
       about: domain.Turn(
         turn_id: "t1",
         conversation: "orders",
+        team: None,
         state: domain.Done,
       ),
       created_at: "2027-01-01T00:00:00Z",

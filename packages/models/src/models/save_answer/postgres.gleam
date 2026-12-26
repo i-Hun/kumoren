@@ -24,6 +24,8 @@ pub fn save(
     answer.output_tokens,
     answer.cache.read_tokens,
     answer.cache.write_tokens,
+    answer.input_bytes,
+    answer.route,
   )
   |> result.map(fn(_) { Nil })
   |> result.map_error(fn(error) { answer_error(storage.failure(error)) })

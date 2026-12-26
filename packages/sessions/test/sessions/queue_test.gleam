@@ -99,6 +99,7 @@ fn competing(action: Action, edit_first: Bool) -> Nil {
     }
     Reorder, True -> {
       let next = claim(turns, "one")
+      assert sessions.previous_turn(db, next) == Ok(Some(turn))
       let assert Ok(history) = sessions.prior_exchanges(db, next)
       assert history.exchanges == [#(two, ["two"], "answer")]
       let assert Ok(Nil) = {
@@ -113,6 +114,7 @@ fn competing(action: Action, edit_first: Bool) -> Nil {
         == Ok(sessions.Completed)
       let third =
         support.open_turn(turns, id, support.message(messages, id, "later"))
+      assert sessions.previous_turn(db, third) == Ok(Some(next))
       let assert Ok(later) = sessions.prior_exchanges(db, third)
       assert later.summary == Some("summary")
       assert later.exchanges == [#(one, ["one"], "done")]

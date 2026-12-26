@@ -4,10 +4,10 @@ Open the address that your company gave you and sign in. On your own computer it
 
 ## Chat
 
-- **New conversation:** say what the agent should do. Choose your personal agent or the agent of a team, and the model if there are several.
+- **New conversation:** choose a personal or team agent and a model, then describe the task.
 - **While it works** you can send a correction, or press **Stop**.
-- **Waiting messages:** use **Move up** or **Move down** to reorder corrections or messages waiting for a new turn. **Cancel** leaves the message visible but keeps it from the agent. Once the agent takes it, you can no longer move or cancel it.
-- **Between turns** you can change the model or written agent without losing the conversation. If a model is no longer available, choose another before sending your next message.
+- **Waiting messages:** **Move up** or **Move down** reorders messages or corrections. **Cancel** keeps them visible but unsent. These controls disappear once the agent takes them.
+- **Between turns** you can switch models or written agents. Replace unavailable models before sending.
 - **Dictate** with the microphone button, if your operator set up dictation.
 - **Under the message box** you see the state and what the conversation has cost.
 - The menu of a conversation renames it or removes it from your list. Removing hides it; it deletes nothing.
@@ -45,7 +45,7 @@ A skill is written instructions, with tables or templates, that agents follow fo
 
 An agent is one text for one job: what to do, and the tools and skills for it. It gives you no rights beyond your own.
 
-- **Written agent:** choose one when starting a conversation or between turns. Clear the choice to go back to the base agent.
+- **Written agent:** choose one at the start or between turns. Clear it for the base agent.
 - **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
 - Review, publishing and going back to an older version work as for a skill.
@@ -69,11 +69,18 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model or day, and saves it as CSV. A lead sees their team too. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 
 **Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits. The page shows the past starts, pauses and removes. For events it shows the address and the secret for the program once. Your own agent can also schedule when you ask it.
+
+**A review of every pull request.** Connect your account of the forge in **Your accounts**, allow **Work while you are away**, and make a trigger on an event that says what to review and to answer in the pull request. Under **Only when this field** name the field and the values that should start it:
+
+| Forge | Check | Field, values | In the forge |
+|---|---|---|---|
+| GitHub | HMAC in `x-hub-signature-256` | `action`: `opened, reopened, synchronize` | Webhook for pull requests, `application/json`, the secret |
+| GitLab | Secret in `x-gitlab-token` | `object_attributes.action`: `open, reopen, update` | Webhook for merge requests, the secret token |
 
 ## Action log
 
@@ -83,4 +90,4 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 - **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. WhatsApp lets the bot write only within 24 hours of your last message: what comes later waits until you write.
 - **Work while you are away** (`/app/background`) lets agents finish what you asked for after your browser is closed.
-- **Keys for programs** (`/app/keys`) let your scripts ask your agent.
+- **Keys for programs** (`/app/keys`) let your scripts ask your agent. The same page takes an address that hears when work in any of your conversations ends or waits for you.

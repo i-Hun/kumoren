@@ -3,9 +3,13 @@
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import spend_report.{Row}
+import spend_report
 import usage
 import usage/db
+
+type Money {
+  Money(key: String, requests: Int, settled_micro: Int, held_micro: Int)
+}
 
 /// The other tests write into the period "all", so this one has its own.
 pub fn spend_is_grouped_and_kept_to_one_account_test() -> Nil {
@@ -46,20 +50,44 @@ pub fn spend_is_grouped_and_kept_to_one_account_test() -> Nil {
   let _ = send([bob, team], 300)
 
   let read = fn(of, by) {
-    let assert Ok(rows) = spend_report.read(db, period:, of:, by:)
-    rows
+    let assert Ok(rows) = spend_report.read(db, period:, since: None, of:, by:)
+    // The tokens are checked apart, so that the money stays readable here.
+    list.map(rows, fn(row) {
+      Money(row.key, row.requests, row.settled_micro, row.held_micro)
+    })
   }
   assert read(None, spend_report.ByPerson)
-    == [Row(ann, 2, 70, 200), Row(bob, 1, 0, 300)]
+    == [Money(ann, 2, 70, 200), Money(bob, 1, 0, 300)]
   assert read(None, spend_report.ByTeam)
-    == [Row("", 1, 0, 200), Row(team, 2, 70, 300)]
+    == [Money("", 1, 0, 200), Money(team, 2, 70, 300)]
   assert read(Some(team), spend_report.ByPerson)
-    == [Row(ann, 1, 70, 0), Row(bob, 1, 0, 300)]
-  assert read(Some(bob), spend_report.ByModel) == [Row("chat", 1, 0, 300)]
+    == [Money(ann, 1, 70, 0), Money(bob, 1, 0, 300)]
+  assert read(Some(bob), spend_report.ByModel) == [Money("chat", 1, 0, 300)]
   assert read(Some(ann), spend_report.ByModel)
-    == [Row("chat", 1, 0, 200), Row("model-1", 1, 70, 0)]
+    == [Money("chat", 1, 0, 200), Money("model-1", 1, 70, 0)]
   assert list.map(read(Some(ann), spend_report.ByTurn), fn(row) { row.requests })
     == [1, 1]
-  let assert [Row(day, 3, 70, 500)] = read(None, spend_report.ByDay)
+  let assert [Money(day, 3, 70, 500)] = read(None, spend_report.ByDay)
   assert string.length(day) == 10 && string.starts_with(day, "20")
+
+  // By month, with the tokens of the settled request only.
+  let assert Ok([row]) =
+    spend_report.read(
+      db,
+      period:,
+      since: Some(day),
+      of: Some(ann),
+      by: spend_report.ByMonth,
+    )
+  assert row.key == string.slice(day, 0, 7)
+  assert #(row.requests, row.input_tokens, row.output_tokens) == #(2, 10, 20)
+  // Nothing is older than a day that has not come.
+  assert spend_report.read(
+      db,
+      period:,
+      since: Some("2999-01-01"),
+      of: None,
+      by: spend_report.ByDay,
+    )
+    == Ok([])
 }

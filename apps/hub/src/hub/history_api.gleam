@@ -291,7 +291,7 @@ pub fn prepare(
         working_copy.too_large(tools_bytes, context.input_tokens)
       })
       use allowance <- allowed(context, grant)
-      planned(context, turn_id, allowance, tools_bytes, input_tokens)
+      planned(context, turn_id, allowance, tools_bytes)
     }
     Ok(_) | Error(_) -> reply.problem("invalid_body", 422)
   }
@@ -313,14 +313,11 @@ fn planned(
   turn_id: String,
   allowance: split_guard.Allowance,
   tools_bytes: Int,
-  input_tokens: Int,
 ) -> Response {
-  case context_plan.plan(context, turn_id, tools_bytes) {
-    Ok(prepared) ->
-      case
-        status_line.add(context, turn_id, allowance, prepared, input_tokens)
-      {
-        Ok(prepared) -> working_copy.response(prepared)
+  case context_plan.plan_with_limit(context, turn_id, tools_bytes) {
+    Ok(#(prepared, limit)) ->
+      case status_line.add(context, turn_id, allowance, prepared, limit) {
+        Ok(lined) -> working_copy.response(lined)
         Error(failure) -> refuse(context_plan.refusal(failure))
       }
     Error(refusal) -> refuse(refusal)

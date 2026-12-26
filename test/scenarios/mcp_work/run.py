@@ -2,16 +2,21 @@
 """An agent repairs a project that is behind an MCP server: it reads the files,
 changes and tests them in its sandbox, and after one yes of the person it opens a
 merge request, waits for its tests and writes under it (ADR-0070). Then it does the
-same with full autonomy and asks nobody (ADR-0079). Last it repairs the same project
-at GitHub, through the real MCP server of GitHub. Everything of Kumonren is real.
+same with full autonomy and asks nobody (ADR-0079). Then it repairs the same project
+at GitHub, through the real MCP server of GitHub. Last an event of GitHub about a pull
+request starts the agent, which comments there by itself (ADR-0094). Everything of
+Kumonren is real.
 deploy/compose/up.sh has to run first; sandbox-smoke.sh starts this after its own
 checks."""
 
+import hashlib
+import hmac
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -25,6 +30,8 @@ RUN = str(int(time.time()))
 QUESTION = f"repair the prices {RUN}"
 # Not a part of QUESTION, or the steps of one would fit the other.
 FORGE_QUESTION = f"mend the sum of {RUN}"
+REVIEW_QUESTION = f"review this pull request {RUN}"
+HUB = "http://127.0.0.1:4000"
 
 
 def check(holds, message):
@@ -63,12 +70,16 @@ def calls():
             for body in bodies if body["method"] == "tools/call"]
 
 
+def access_token():
+    lines = (DEPLOY / ".env").read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line)["KUMONREN_TOKEN"]
+
+
 class Session:
-    def __init__(self, name):
-        self.name = f"mcp-work-{name}-{RUN}"
-        lines = (DEPLOY / ".env").read_text().splitlines()
-        self.token = dict(line.split("=", 1) for line in lines if "=" in line)["KUMONREN_TOKEN"]
-        self.url = f"http://127.0.0.1:4000/api/v1/sessions/{self.name}"
+    def __init__(self, name, full=None):
+        self.name = full or f"mcp-work-{name}-{RUN}"
+        self.token = access_token()
+        self.url = f"{HUB}/api/v1/sessions/{self.name}"
 
     def ask(self, method, path="", body=None):
         request = urllib.request.Request(
@@ -217,6 +228,48 @@ def work_at_forge():
     print("ok: one yes pushed a branch and opened a pull request at GitHub")
 
 
+def review_at_forge():
+    """A webhook of GitHub as GitHub signs it. Nothing of Kumonren knows GitHub."""
+    def api(path, body=None):
+        request = urllib.request.Request(
+            HUB + path, data=body and json.dumps(body).encode(), headers={
+                "authorization": f"Bearer {access_token()}", "content-type": "application/json"})
+        with urllib.request.urlopen(request, timeout=20) as reply:
+            return json.loads(reply.read())
+
+    made = api("/api/v1/triggers", {
+        "name": "Review", "prompt": REVIEW_QUESTION, "event": {
+            "check": "signed", "header": "x-hub-signature-256",
+            "only": {"field": "action", "values": ["opened", "synchronize"]}}})
+
+    def deliver(action):
+        body = json.dumps({"action": action, "number": 7,
+                           "repository": {"full_name": f"{forge.OWNER}/{forge.NAME}"}}).encode()
+        signature = hmac.new(made["secret"].encode(), body, hashlib.sha256).hexdigest()
+        request = urllib.request.Request(HUB + made["path"], data=body, headers={
+            "content-type": "application/json", "x-hub-signature-256": f"sha256={signature}"})
+        with urllib.request.urlopen(request, timeout=20) as reply:
+            return json.loads(reply.read())["run"]
+
+    def runs():
+        return api(f"/api/v1/triggers/{made['id']}/runs")["runs"]
+
+    before = len(forge.writes(wiremock("GET", "/requests")["requests"]))
+    check(deliver("closed") == "ignored", "a closed pull request was not left alone")
+    check(runs() == [], f"an ignored event made a run: {runs()}")
+    check(deliver("opened") == "accepted", "the event was not taken")
+    deadline = time.monotonic() + 60
+    while not (sent := [run for run in runs() if run["state"] == "sent"]):
+        check(time.monotonic() < deadline, f"the trigger did not run: {runs()}")
+        time.sleep(1)
+    turn = Session("review", sent[0]["conversation"]).turn("done")
+    check("I reviewed it." in turn["answer"], f"the answer: {turn}")
+    made_there = forge.writes(wiremock("GET", "/requests")["requests"])[before:]
+    check(made_there == [("POST", "/issues/7/comments", {"body": model.REVIEW})],
+          f"writes: {made_there}")
+    print("ok: an event of a pull request started a review, which was written under it")
+
+
 def main():
     services = ("hub", "engine", "provider")
     # A variable of the environment counts more than the .env of up.sh.
@@ -228,7 +281,9 @@ def main():
         wiremock("POST", "/mappings/import",
                  {"mappings": server.stubs() + forge.stubs() + model.script(QUESTION)
                   + model.script(FORGE_QUESTION, model.FORGE_STEPS, model.FORGE_END,
-                                 "The pull request is open.")})
+                                 "The pull request is open.")
+                  + model.script(REVIEW_QUESTION, model.REVIEW_STEPS, model.REVIEW_END,
+                                 "I reviewed it.")})
         connect()
         work()
         work_alone()
@@ -237,6 +292,9 @@ def main():
         compose("up", "--detach", "--no-deps", "--wait", "hub")
         connect_forge()
         work_at_forge()
+        os.environ["KUMONREN_AUTONOMY"] = "full"
+        compose("up", "--detach", "--no-deps", "--wait", "hub")
+        review_at_forge()
         operator("off", "local", "company", "forge")
     except BaseException:
         print(compose("logs", "--no-color", "--tail", "60", *services), file=sys.stderr)

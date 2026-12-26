@@ -42,7 +42,13 @@ pub fn list(
   let plan = case row.check_kind, row.cron {
     "", "" -> domain.Once(option.unwrap(next_at, 0))
     "", expression -> domain.Cron(expression:, zone: row.zone)
-    kind, _ -> domain.Event(check(kind, row.check_header))
+    kind, _ -> {
+      let only = case row.only_field {
+        "" -> None
+        field -> Some(domain.Only(field:, values: row.only_values))
+      }
+      domain.Event(check: check(kind, row.check_header), only:)
+    }
   }
   Stored(
     id: row.id,

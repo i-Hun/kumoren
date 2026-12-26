@@ -8,7 +8,7 @@ import history/ports
 import history/prepare_context/handler.{Command}
 import history/support
 
-const command = Command("turn", Limits(1000, 1000, 0, 1000), None, [], [])
+const command = Command("turn", Limits(1000, 1000, 0, 1000, None), None, [], [])
 
 pub fn the_context_fits_test() -> Nil {
   let events = support.numbered([Said(User("task"))])
@@ -48,7 +48,7 @@ pub fn an_overflow_is_an_outcome_test() -> Nil {
   let assert Ok(Summarize(..)) =
     handler.handle(
       support.holding(events),
-      Command(..command, limits: Limits(3000, 1000, 0, 3000)),
+      Command(..command, limits: Limits(3000, 1000, 0, 3000, None)),
     )
   Nil
 }
@@ -82,7 +82,7 @@ pub fn refusals_are_typed_test() -> Nil {
     == Error(handler.Rejected(domain.InvalidTurnId))
   assert handler.handle(
       support.holding([]),
-      Command(..command, limits: Limits(0, 1, 0, 0)),
+      Command(..command, limits: Limits(0, 1, 0, 0, None)),
     )
     == Error(handler.Rejected(domain.InvalidNumber))
 }

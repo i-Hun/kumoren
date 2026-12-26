@@ -182,6 +182,10 @@ useWhenSignedIn(load)
       </ul>
     </PageSection>
 
+    <PageSection title="Tell a program about your conversations">
+      <KeyNotifications name="your conversations" />
+    </PageSection>
+
     <PageSection title="New key">
       <form class="grid max-w-xl gap-5" @submit.prevent="create">
         <UFormField label="Name" help="For you, to tell your keys apart.">

@@ -26,6 +26,10 @@ const checked = computed(() => {
   if (event.check === 'signed') return `Signed in the header ${event.header}.`
   return `The secret comes in the header ${event.header}.`
 })
+const filtered = computed(() => {
+  const only = props.entry.event?.only
+  return only ? `Only when ${only.field} is ${only.values.join(' or ')}.` : ''
+})
 /** A single time that has started has nothing to pause. */
 const goesOn = computed(() => props.entry.next_at !== null || !!props.entry.event)
 
@@ -90,6 +94,7 @@ function remove() {
         <p v-if="address" class="text-muted">
           <code class="font-mono text-xs wrap-anywhere">{{ address }}</code>
           {{ checked }}
+          {{ filtered }}
         </p>
         <p v-if="entry.conversation">
           <ULink :to="pathOf({ team: entry.team, name: entry.conversation })">

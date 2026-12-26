@@ -32,6 +32,7 @@ pub type Scope {
 pub type By {
   ByModel
   ByDay
+  ByMonth
   ByConversation
   ByPerson
   ByTeam
@@ -47,6 +48,8 @@ pub type Row {
     requests: Int,
     settled_micro: Int,
     held_micro: Int,
+    input_tokens: Int,
+    output_tokens: Int,
   )
 }
 
@@ -81,25 +84,27 @@ pub fn sees(context: Context, person: Person) -> Result(Sees, rights.Refusal) {
 }
 
 /// Reading what is not only one's own is recorded, a refused reading too.
+/// `since` is the first day in UTC that counts, `None` the whole history.
 pub fn read(
   context: Context,
   person: Person,
   scope: Scope,
   by: By,
+  since: Option(String),
 ) -> Result(List(Row), Failure) {
   use _ <- result.try(case offers(scope, by) {
     True -> Ok(Nil)
     False -> Error(NotByThis)
   })
   case scope {
-    Own -> rows(context, person, Some("person/" <> person.id), by)
-    Company | Team(_) -> of_others(context, person, scope, by)
+    Own -> rows(context, person, Some("person/" <> person.id), by, since)
+    Company | Team(_) -> of_others(context, person, scope, by, since)
   }
 }
 
 fn offers(scope: Scope, by: By) -> Bool {
   case by {
-    ByModel | ByDay -> True
+    ByModel | ByDay | ByMonth -> True
     // Whose conversation is whose is shown to its person alone.
     ByConversation -> scope == Own
     ByPerson -> scope != Own
@@ -112,6 +117,7 @@ fn of_others(
   person: Person,
   scope: Scope,
   by: By,
+  since: Option(String),
 ) -> Result(List(Row), Failure) {
   use seen <- result.try(sees(context, person) |> result.map_error(Rights))
   let #(target, account, refusal) = case scope {
@@ -143,7 +149,7 @@ fn of_others(
         context.record(entry(person, target, audit.Allowed))
         |> result.replace_error(NotRecorded),
       )
-      rows(context, person, account, by)
+      rows(context, person, account, by, since)
     }
   }
 }
@@ -161,21 +167,29 @@ fn rows(
   person: Person,
   account: Option(String),
   by: By,
+  since: Option(String),
 ) -> Result(List(Row), Failure) {
   let key = case by {
     ByModel -> spend_report.ByModel
     ByDay -> spend_report.ByDay
+    ByMonth -> spend_report.ByMonth
     ByConversation -> spend_report.ByTurn
     ByPerson -> spend_report.ByPerson
     ByTeam -> spend_report.ByTeam
   }
   use found <- result.try(
-    spend_report.read(context.db, period: context.period, of: account, by: key)
+    spend_report.read(
+      context.db,
+      period: context.period,
+      since:,
+      of: account,
+      by: key,
+    )
     |> result.map_error(Database),
   )
   case by {
     ByModel -> Ok(dearest_first(list.map(found, plain(_, fn(key) { key }))))
-    ByDay ->
+    ByDay | ByMonth ->
       Ok(
         list.map(found, plain(_, fn(key) { key }))
         |> list.sort(fn(a, b) { string.compare(b.key, a.key) }),
@@ -195,6 +209,8 @@ fn plain(row: spend_report.Row, label: fn(String) -> String) -> Row {
     row.requests,
     row.settled_micro,
     row.held_micro,
+    row.input_tokens,
+    row.output_tokens,
   )
 }
 
@@ -288,12 +304,12 @@ fn conversations(
     }
   }
   found
-  |> list.map(fn(row) {
-    let #(key, label, team) = case dict.get(of_turn, row.key) {
+  |> list.map(fn(found) {
+    let #(key, label, team) = case dict.get(of_turn, found.key) {
       Ok(session_id) -> named(session_id)
       Error(Nil) -> #("", "Other work", None)
     }
-    Row(key, label, team, row.requests, row.settled_micro, row.held_micro)
+    Row(..plain(found, fn(_) { label }), key:, team:)
   })
   |> list.group(fn(row) { #(row.key, row.label, row.team) })
   |> dict.values
@@ -306,6 +322,8 @@ fn add(a: Row, b: Row) -> Row {
     requests: a.requests + b.requests,
     settled_micro: a.settled_micro + b.settled_micro,
     held_micro: a.held_micro + b.held_micro,
+    input_tokens: a.input_tokens + b.input_tokens,
+    output_tokens: a.output_tokens + b.output_tokens,
   )
 }
 

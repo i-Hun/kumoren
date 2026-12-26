@@ -18,10 +18,8 @@ ADMINISTRATOR = 1
 
 def seed_sql(profile, totals):
     """`totals`: the source has the table of the share totals."""
-    shares = f"""
-insert into usage.share_total (account, period, used_micro)
-select s.account, 'all', count(*) * {COST} from usage.share s group by s.account;""" \
-        if totals else ""
+    # The source says which totals one request has, so its own function writes them.
+    shares = "\nselect usage.fill_share_totals();" if totals else ""
     return f"""
 begin;
 -- Triggers that move one total a hundred thousand times in one transaction take minutes.
@@ -91,11 +89,11 @@ select request_id, turn_id, 'local', 'all', '{MODEL}', md5(request_id), 'load', 
   'settled', sent, sent from old_request;
 insert into usage.share (request_id, account)
 select request_id, 'person/' || person from old_request
-union all select request_id, account from old_request;{shares}
+union all select request_id, account from old_request;
 insert into usage.charge (request_id, model_actual, input_tokens, output_tokens, cost_micro,
   created_at)
 select request_id, '{MODEL}', {PROMPT_TOKENS}, {COMPLETION_TOKENS}, {COST}, sent
-from old_request;
+from old_request;{shares}
 
 insert into audit.turn_counter (turn_id, last_sequence, final_sequence)
 select turn_id, 3 + 3 * {REQUESTS_OF_TURN}, 3 + 3 * {REQUESTS_OF_TURN} from old_turn;
