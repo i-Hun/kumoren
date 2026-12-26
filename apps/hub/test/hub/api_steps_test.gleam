@@ -212,3 +212,46 @@ pub fn the_api_tells_which_agents_a_person_may_ask_test() -> Nil {
     "\"teams\":[],\"autonomy\":\"read\",\"mattermost\":false,\"company_sign_in\":true}",
   )
 }
+
+fn suggested(id: String, instructions: String) -> #(String, String, String) {
+  let arguments =
+    json.object([
+      #("action", json.string("suggest")),
+      #("name", json.string("invoices")),
+      #("description", json.string("Reads \"them\".")),
+      #("instructions", json.string(instructions)),
+    ])
+    |> json.to_string
+  #(id, "skills", arguments)
+}
+
+pub fn a_suggested_skill_is_told_in_full_test() -> Nil {
+  use db <- support.with_database
+  let ctx = support.hub(db, None)
+  let session = support.fresh("s")
+  let turn = support.claimed(ctx, session)
+  let long = string.repeat("y", 900) <> "end"
+  let calls =
+    json.array([suggested("c1", long), suggested("c2", "No.")], fn(call) {
+      json.object([
+        #("id", json.string(call.0)),
+        #("name", json.string(call.1)),
+        #("arguments", json.string(call.2)),
+      ])
+    })
+  record(ctx, turn, [
+    event("assistant", [#("text", json.string("")), #("tool_calls", calls)]),
+    started("c1"),
+    result("c1", "Shown to your person. Nothing is saved unless they keep it."),
+    started("c2"),
+    result("c2", "error: check_failed"),
+  ])
+  let shown = read(ctx, session)
+  assert string.contains(
+    shown,
+    "\"suggestion\":{\"name\":\"invoices\",\"description\":\"Reads \\\"them\\\".\",\"skill_md\":\"---\\nname: invoices\\ndescription: \\\"Reads \\\\\\\"them\\\\\\\".\\\"\\n---\\n"
+      <> long
+      <> "\\n\"}",
+  )
+  assert list.length(string.split(shown, "\"suggestion\":")) == 2
+}

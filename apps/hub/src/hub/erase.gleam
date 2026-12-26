@@ -37,6 +37,7 @@ import task_erasure
 import trigger_erasure
 import usage_requests
 import webhook_erasure
+import wiki_erasure
 
 /// Conversations and records that one pass of retention takes. The next pass
 /// takes more.
@@ -277,6 +278,7 @@ fn own_content(
   use Nil <- result.try(task_erasure.board(tx, "person/" <> person_id))
   use Nil <- result.try(instructions.erase(tx, person: person_id))
   use Nil <- result.try(webhook_erasure.of_person(tx, person_id))
+  use Nil <- result.try(wiki_erasure.person(tx, person_id))
   let scope = "personal/" <> person_id
   use versions <- result.try(registry.erase_scope(tx, scope:))
   use proposed <- result.try(skill_erasure.scope(tx, scope:))

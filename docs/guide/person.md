@@ -1,6 +1,6 @@
 # Use Kumonren
 
-Open the address that your company gave you and sign in. On your own computer it is <http://127.0.0.1:4000/app/> with the token from the install.
+Open your company's address and sign in. On your own computer it is <http://127.0.0.1:4000/app/> with the token from the install.
 
 ## Chat
 
@@ -15,6 +15,10 @@ Sometimes the agent asks a question with a few answers. Pick one or write your o
 ## Your instructions
 
 **Your instructions** (`/app/instructions`) tell your personal agent once how to work with you: tone, language, habits. It follows them from your next message; agents of teams do not get them. They give it no right and switch off no question. A text may have 4,000 characters, and earlier versions stay.
+
+## Wiki
+
+**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
 
 ## Approvals
 
@@ -37,6 +41,7 @@ A skill is written instructions, with tables or templates, that agents follow fo
 - **Skills** (`/app/skills`) finds those you may use and lets you write your own. **Import skills** there takes ready ones from a commit of a repository or an archive, as drafts.
 - A new version is a draft. **Send to review**, then whoever may publish it (for your own skill, you) presses **Publish** and **Put in use**.
 - To change somebody else's skill, open it and **Propose a change**. The answer is under **Proposed changes**.
+- After work with several steps your agent may suggest a skill, in the web only. It is saved when you press **Keep for me**; a team's agent can also send it to the team for review.
 - You can share a skill that you publish with a team.
 
 ## Agents
@@ -52,7 +57,7 @@ An agent is one text for one job: what to do, and the tools and skills for it. I
 
 Ask your personal agent to remember something, and it can find it in later conversations. The agent of a team only reads memory. After a tool has brought outside text into the conversation, you are asked before it remembers. This works only where your operator has set up memory.
 
-**Memory** shows everything that is kept about you, and where each record is from: you wrote it, your agent wrote it, or somebody shared it. There you search, add, correct and delete your records. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file. Search works only where your operator has set up memory.
+**Memory** shows all that is kept about you and who wrote or shared each record. There you search, add, correct and delete. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file.
 
 ## Team board
 
@@ -82,11 +87,11 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Action log
 
-**Action log** (`/app/audit`) says who did what, the newest first. An administrator reads all of it, a lead of a team what is of their team, from the page of the team. Choose a person, an action or days, and **Download** takes what you chose as a file. It holds no secret and no text of a message, and reading it is written into it too.
+**Action log** (`/app/audit`) says who did what, the newest first. An administrator reads all of it, a team's lead their team's part, from the team page. Filter by person, action or days; **Download** saves the result. It holds no secret and no text of a message, and reading it is written into it too.
 
 ## Elsewhere
 
-- **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. WhatsApp lets the bot write only within 24 hours of your last message: what comes later waits until you write.
+- **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. On WhatsApp the bot writes only within 24 hours of your last message; the rest waits.
 - **Work while you are away** (`/app/background`) lets agents finish what you asked for after your browser is closed.
 - **Keys for programs** (`/app/keys`) let your scripts ask your agent, also as an OpenAI API at `<hub>/v1`. The same page takes an address that hears when work in any of your conversations ends or waits for you.
-- **A code editor** (Agent Client Protocol): `kumonren login URL`, then the command `kumonren acp`.
+- **A code editor** (ACP): after `kumonren login URL`, run `kumonren acp`.

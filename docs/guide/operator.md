@@ -113,7 +113,7 @@ kubectl --namespace kumonren logs deployment/kumonren-egress          # Kubernet
 
 ## Limits and spend
 
-Amounts are microdollars: 1000000 is one dollar. Limits can reset [daily, monthly](../adr/0110-limits-of-a-day-and-a-month.md) (UTC); **installation budgets never.**
+Amounts are microdollars: 1000000 is one dollar. Limits can reset [daily, monthly](../adr/0116-limits-of-a-day-and-a-month.md) (UTC); **installation budgets never.**
 
 | Setting | Limits |
 |---|---|

@@ -13,9 +13,9 @@ import gleam/result
 const name = "skills"
 
 const description =
-  "Instructions for kinds of work that your people wrote and published. list shows those you may use and what each is for; words narrows the list. read gives one, named by its scope and name from the list."
+  "Instructions for kinds of work that your people wrote and published. list shows those you may use and what each is for; words narrows the list. read gives one, named by its scope and name from the list. suggest offers a new skill to the person, with name, description and instructions; nothing is saved until they keep it."
 
-/// Shared, because it only reads.
+/// Shared, because it writes nothing.
 pub fn tool() -> agent_loop.TurnTool {
   agent_loop.shared_tool(
     name,
@@ -29,12 +29,25 @@ pub fn tool() -> agent_loop.TurnTool {
             "action",
             json.object([
               #("type", json.string("string")),
-              #("enum", json.array(["list", "read"], json.string)),
+              #("enum", json.array(["list", "read", "suggest"], json.string)),
             ]),
           ),
           #("words", text("For list: words of the name or the description.")),
           #("scope", text("For read: the scope of the skill.")),
-          #("name", text("For read: the name of the skill.")),
+          #(
+            "name",
+            text(
+              "For read and suggest: the name of the skill, in a-z, 0-9 and hyphens.",
+            ),
+          ),
+          #(
+            "description",
+            text("For suggest: what it is for and when to use it."),
+          ),
+          #(
+            "instructions",
+            text("For suggest: how to do the work, in Markdown."),
+          ),
         ]),
       ),
       #("required", json.array(["action"], json.string)),
@@ -93,9 +106,17 @@ fn arguments() -> Decoder(List(#(String, Json))) {
   use words <- optional("words")
   use scope <- optional("scope")
   use name <- optional("name")
+  use description <- optional("description")
+  use instructions <- optional("instructions")
   let given =
     list.filter_map(
-      [#("words", words), #("scope", scope), #("name", name)],
+      [
+        #("words", words),
+        #("scope", scope),
+        #("name", name),
+        #("description", description),
+        #("instructions", instructions),
+      ],
       fn(field) {
         case field.1 {
           Some(value) -> Ok(#(field.0, json.string(value)))
