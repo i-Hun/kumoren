@@ -2,6 +2,7 @@
 //// slice can enter the checkpoint: the rest of the request stays verbatim.
 
 import agent_loop
+import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -18,7 +19,6 @@ import hub/split_guard
 import hub/status_line
 import identity
 import models
-import sessions
 import usage
 
 pub type Request {
@@ -167,23 +167,19 @@ pub fn build(
         Some(saved) if saved.model == grant.model -> {
           use <- bool.guard(!matches(saved.output, reply), Ok(None))
           let before = list.take_while(events, fn(row) { row.sequence < seq })
-          let limit = ctx.input_tokens - string.code_unit_size(tools)
-          use past <- result.try(
-            sessions.prior_exchanges(ctx.db, grant.turn_id)
+          use snapshots <- result.try(
+            context_plan.snapshots(
+              ctx,
+              grant.turn_id,
+              number,
+              string.code_unit_size(tools),
+              before,
+              events,
+            )
             |> result.map_error(context_plan.refusal),
           )
-          let exchanges = context_plan.checked(past.exchanges)
-          let project = history.snapshot(
-            _,
-            past.summary,
-            past.said,
-            exchanges,
-            limit,
-            context_plan.result_bytes(ctx),
-            models.image_tokens(ctx.route),
-          )
-          case project(before), project(events) {
-            Ok(#(previous, used)), Ok(#(full, _)) -> {
+          case snapshots {
+            Some(context_plan.Snapshots(previous, used, limit, full)) -> {
               use prefix <- result.try(
                 status_line.previous(
                   ctx,
@@ -212,9 +208,10 @@ pub fn build(
                 tools,
                 tokens,
                 start,
+                saved.input_tokens,
               ))
             }
-            _, _ -> Ok(None)
+            None -> Ok(None)
           }
         }
         _ -> Ok(None)
@@ -265,6 +262,7 @@ fn extend(
   tools: String,
   tokens: Int,
   start: Int,
+  sent_tokens: Int,
 ) -> Option(Request) {
   let count = list.length(previous)
   let #(kept, added) = list.split(full, count)
@@ -278,10 +276,12 @@ fn extend(
   let ask = instruction(start + 1, length, tokens)
   let rows = list.append(prior, list.append(list.map(added, message), [ask]))
   let input = encode(rows, tools)
-  // Output is already reserved outside input_tokens. Count the full wire
-  // envelope, chat template, marks and tools without assuming a cache hit.
+  // Output is already reserved outside input_tokens. The provider counted the
+  // request before; what follows it counts one token per byte, with room for
+  // the chat template and marks, without assuming a cache hit.
+  let unsent = bytes(input) - bytes(encode(prior, tools))
   case
-    string.code_unit_size(input) + 1024 + 16 * list.length(rows)
+    sent_tokens + unsent + 1024 + 16 * { list.length(rows) - count }
     <= ctx.input_tokens
   {
     True -> Some(Request(input, list.length(prior)))
@@ -390,4 +390,8 @@ pub fn validate(
     True -> Ok(summary)
     False -> Error(InvalidReply)
   }
+}
+
+fn bytes(text: String) -> Int {
+  bit_array.byte_size(bit_array.from_string(text))
 }

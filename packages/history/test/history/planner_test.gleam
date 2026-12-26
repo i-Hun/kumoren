@@ -534,7 +534,7 @@ pub fn repeated_summaries_keep_a_correction_once_test() -> Nil {
 }
 
 fn bounds(input: Int, result_bytes: Int, image_tokens: Int) -> Limits {
-  Limits(input, result_bytes, image_tokens, input)
+  Limits(input, result_bytes, image_tokens, input, None)
 }
 
 pub fn a_smaller_limit_does_not_drop_what_the_person_wrote_test() -> Nil {
@@ -547,7 +547,7 @@ pub fn a_smaller_limit_does_not_drop_what_the_person_wrote_test() -> Nil {
   let assert TooLarge(..) =
     planner.plan_session(
       events,
-      Limits(200, 1000, 0, 4000),
+      Limits(200, 1000, 0, 4000, None),
       Some("done"),
       said,
       [],
@@ -599,4 +599,49 @@ pub fn what_another_program_sent_is_not_kept_as_words_of_the_person_test() -> Ni
     )
   assert list.contains(messages, User(prompt))
   assert !list.contains(messages, User(event))
+}
+
+/// Cyrillic takes two bytes per letter and about five bytes per token.
+fn russian_steps(count: Int) -> List(domain.Event) {
+  let text = string.repeat("Проверь журнал задачи и напиши итог. ", 10)
+  int.range(from: 1, to: count + 1, with: [], run: fn(events, _) {
+    [support.reply(["a"]), Said(ToolResult("a", text, None)), ..events]
+  })
+  |> list.prepend(Said(User(text)))
+}
+
+pub fn russian_text_is_not_summarised_early_test() -> Nil {
+  let events = support.numbered(russian_steps(8))
+  let limits = bounds(4000, 2000, 0)
+  // By bytes alone the history does not fit.
+  let assert Summarize(..) = planner.plan(events, limits)
+  // The provider counted one token per five bytes of the last request.
+  let measured = Limits(..limits, density: Some(size.Density(1000, 5000)))
+  let assert Fits(messages:, tokens:) = planner.plan(events, measured)
+  assert list.length(messages) == 17
+  assert tokens < 4000
+}
+
+pub fn what_was_not_sent_is_counted_by_its_bytes_test() -> Nil {
+  let unsent = string.repeat("ж", 1500)
+  let events =
+    support.numbered(
+      list.flatten([
+        russian_steps(2),
+        [support.reply(["b"]), Said(ToolResult("b", unsent, None))],
+      ]),
+    )
+  let measured =
+    Limits(..bounds(100_000, 10_000, 0), density: Some(size.Density(1, 1000)))
+  let assert Fits(tokens: with_tail, ..) = planner.plan(events, measured)
+  // No reply saw this result, so no measurement lowers its price.
+  assert with_tail > 3000
+}
+
+pub fn a_measurement_never_raises_the_estimate_test() -> Nil {
+  assert size.weigh(1000, None) == 1000
+  assert size.weigh(1000, Some(size.Density(0, 5000))) == 1000
+  assert size.weigh(1000, Some(size.Density(1000, 5000))) == 220
+  assert size.weigh(1000, Some(size.Density(9000, 5000))) == 1000
+  assert size.weigh(1000, Some(size.Density(1, 5000))) == 125
 }

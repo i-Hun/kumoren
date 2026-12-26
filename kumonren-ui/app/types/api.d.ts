@@ -3636,6 +3636,11 @@ export interface paths {
                                 /** @enum {string} */
                                 limit: "own" | "team" | "installation";
                                 team: string | null;
+                                /**
+                                 * @description What the limit covers: everything, or the current day or month in UTC.
+                                 * @enum {string}
+                                 */
+                                period: "all" | "day" | "month";
                                 /** @enum {string} */
                                 state: "near" | "reached";
                             }[];
@@ -3662,14 +3667,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The spend by model, day, conversation, person or team, in microdollars. Everybody reads their own, a lead what counts for their team, an administrator that of the company. Conversations are only one's own. A request counts for each team of its person. */
+        /** The spend by model, day, month, conversation, person or team, in microdollars. Everybody reads their own, a lead what counts for their team, an administrator that of the company. Conversations are only one's own. A request counts for each team of its person. */
         get: {
             parameters: {
                 query?: {
                     /** @description own (without it), company, or team/<name>. */
                     scope?: string;
-                    /** @description day without it. own: model, day, conversation. team/<name>: model, day, person. company: model, day, person, team. Days are in UTC. */
-                    by?: "model" | "day" | "conversation" | "person" | "team";
+                    /** @description day without it. own: model, day, month, conversation. team/<name>: model, day, month, person. company: model, day, month, person, team. Days and months are in UTC. */
+                    by?: "model" | "day" | "month" | "conversation" | "person" | "team";
+                    /** @description The first day in UTC that counts. The whole history without it. */
+                    since?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3677,7 +3684,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description By day the newest first, otherwise the dearest first. */
+                /** @description By day or month the newest first, otherwise the dearest first. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3685,7 +3692,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             rows: {
-                                /** @description The model, the day, the name of the conversation or team, or the id of the person. Empty for what has no name. */
+                                /** @description The model, the day, the month, the name of the conversation or team, or the id of the person. Empty for what has no name. */
                                 key: string;
                                 label: string;
                                 /** @description Of a conversation with the agent of a team. */
@@ -3693,6 +3700,9 @@ export interface paths {
                                 requests: number;
                                 settled_micro: number;
                                 held_micro: number;
+                                /** @description Of the settled requests. */
+                                input_tokens: number;
+                                output_tokens: number;
                             }[];
                         };
                     };
@@ -3722,7 +3732,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description invalid_scope, invalid_by */
+                /** @description invalid_scope, invalid_by, invalid_since */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3730,7 +3740,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_scope" | "invalid_by";
+                            error: "invalid_scope" | "invalid_by" | "invalid_since";
                         };
                     };
                 };
@@ -3781,6 +3791,16 @@ export interface paths {
                                 limit_micro: number | null;
                                 /** @description Settled and held money of what counts for it. */
                                 used_micro: number;
+                                /** @description The limit of each day in UTC and what today used of it. */
+                                day: {
+                                    limit_micro: number | null;
+                                    used_micro: number;
+                                };
+                                /** @description The limit of each month in UTC and what this month used of it. */
+                                month: {
+                                    limit_micro: number | null;
+                                    used_micro: number;
+                                };
                             }[];
                         };
                     };
@@ -3806,7 +3826,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** An administrator sets or removes the limit of a person or a team. */
+        /** An administrator sets or removes a limit of a person or a team. */
         put: {
             parameters: {
                 query?: never;
@@ -3826,6 +3846,11 @@ export interface paths {
                     "application/json": {
                         /** @description Null removes the limit. */
                         limit_micro: number | null;
+                        /**
+                         * @description all without it: the limit never starts over. A day and a month are those of UTC, and each of the three is a limit of its own.
+                         * @enum {string}
+                         */
+                        period?: "all" | "day" | "month";
                     };
                 };
             };
@@ -8795,6 +8820,13 @@ export interface components {
             /** @enum {string} */
             outcome: "returned" | "started" | "not_yet" | "held" | "unknown" | "none";
             result: string | null;
+            /** @description A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills. */
+            suggestion?: {
+                name: string;
+                description: string;
+                /** @description SKILL.md, not cut. */
+                skill_md: string;
+            };
         } | {
             /** @enum {string} */
             kind: "document_read";

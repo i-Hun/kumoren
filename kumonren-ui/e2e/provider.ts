@@ -68,6 +68,17 @@ function script(messages: Message[]): (string | Call)[] {
     if (results.length === 0) return [{ name: 'ask', arguments: choice }]
     return [`The tool said: ${textOf(results.at(-1)!)}`]
   }
+  const offer = /Offer to keep (\S+)/.exec(asked)
+  if (offer) {
+    if (results.length > 0) return ['I offered it to you.']
+    const suggestion = {
+      action: 'suggest',
+      name: offer[1]!,
+      description: 'How to write the weekly report. Use when the report is due.',
+      instructions: '# Weekly report\n\n1. Collect what changed.\n2. Name the risks.',
+    }
+    return [{ name: 'skills', arguments: suggestion }]
+  }
   // Fetches the file of the message and gives it back.
   const file = /\[attached file (\w+): ([^,]+), /.exec(asked)
   if (file && results.length === 0) return [{ name: 'get_file', arguments: { file: file[1]! } }]

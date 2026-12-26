@@ -1,5 +1,6 @@
 //// The public working copy is the message list of the engine's model request.
 
+import agent_loop
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/json
@@ -7,8 +8,12 @@ import gleam/option.{None, Some}
 import gleam/string
 import history
 import hub/context.{type Context, Context}
+import hub/context_plan
+import hub/handoff
 import hub/history_wire
+import hub/split_guard
 import hub/support.{type Turn}
+import identity
 import models
 import sessions
 import usage
@@ -108,6 +113,101 @@ pub fn second_model_request_sees_the_first_question_and_answer_test() -> Nil {
       history.Said(history.ModelReply("Blue", "", [])),
       history.Said(history.User(follow_up)),
     ]
+}
+
+pub fn tools_are_measured_only_after_the_first_reply_of_this_turn_test() -> Nil {
+  let provider =
+    models.provider(fn(_) {
+      Ok(models.Answer(
+        support.model,
+        "{\"content\":\"Blue\",\"tool_calls\":[]}",
+        100,
+        10,
+        0,
+        0,
+      ))
+    })
+  let base = personal()
+  let assert Ok(route) = models.caching(base.route, 100_000, 1_250_000, True)
+  let ctx =
+    Context(..base, route:, provider: Some(provider), input_tokens: 8192)
+  let session = support.fresh("tools")
+  let tools =
+    agent_loop.tools_json([
+      agent_loop.shared_tool(
+        "atlas.read",
+        string.repeat("x", 2400),
+        json.object([]),
+      ),
+    ])
+  let bytes = string.code_unit_size(tools)
+  let send = fn(turn: Turn, messages) {
+    let input =
+      "{\"messages\":"
+      <> agent_loop.messages_json(messages)
+      <> ",\"tools\":"
+      <> tools
+      <> "}"
+    let assert #(200, _) =
+      support.call(
+        ctx,
+        turn,
+        turn.token,
+        "model-calls",
+        "model-1",
+        support.model_body_with(support.model, input),
+      )
+    let reply = history_wire.messages([history.ModelReply("Blue", "", [])])
+    let assert #(200, _) =
+      support.call(ctx, turn, turn.token, "events", "reply", [
+        #("events", reply),
+      ])
+    Nil
+  }
+  let first = ask(ctx, session, "Colour?")
+  let rules = agent_loop.system_message("rules")
+  let question = agent_loop.user_message("Colour?")
+  send(first, [rules, question])
+  finish(ctx, first, "Blue")
+
+  let text = string.repeat("why ", 250)
+  let turn = ask(ctx, session, text)
+  let small = Context(..ctx, input_tokens: bytes + 600)
+  let assert Ok(#(history.TooLarge(_, 600), 600)) =
+    context_plan.plan_with_limit(small, turn.id, bytes)
+  send(turn, [
+    rules,
+    question,
+    agent_loop.assistant_message("Blue", "", []),
+    agent_loop.user_message(text),
+  ])
+  let restart =
+    Context(
+      ..ctx,
+      answers: models.postgres(ctx.db),
+      history: history.postgres(ctx.db),
+    )
+  let assert Ok(#(history.Ready(..), now)) =
+    context_plan.plan_with_limit(restart, turn.id, bytes)
+  assert now > restart.input_tokens - bytes
+  let assert Ok(grant) =
+    identity.verify_turn_token(ctx.turn_key, ctx.clock, turn.token, turn.id)
+  let assert Ok(allowance) = split_guard.allowance(ctx, session, turn.id)
+  let assert Ok(events) = history.read_history(restart.history, turn.id)
+  let build = fn(context) {
+    handoff.build(
+      context,
+      grant,
+      allowance,
+      events,
+      [history.ModelReply("Blue", "", [])],
+      tools,
+      100,
+    )
+  }
+  let assert Ok(Some(_)) = build(restart)
+  // Reconstructing the first request must not apply either turn's discount.
+  assert build(small) == Ok(None)
 }
 
 const summary_key = "summary--1-100"

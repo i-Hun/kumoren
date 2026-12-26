@@ -218,6 +218,10 @@ spec:
             {{- with .Values.mcp.airflow }}
             - {name: KUMONREN_AIRFLOW, value: {{ toJson . | quote }}}
             {{- end }}
+            {{- if (.Values.mcp.vault).address }}
+            - {name: KUMONREN_VAULT_ADDR, value: {{ .Values.mcp.vault.address | quote }}}
+            - {name: KUMONREN_VAULT_TOKEN_FILE, value: /vault/token}
+            {{- end }}
             {{- end }}
           {{- if or .Values.hub.reportsConfigMap .Values.hub.extraCertificates (.Values.mcp).enabled }}
           volumeMounts:
@@ -233,6 +237,9 @@ spec:
             {{- if (.Values.mcp).enabled }}
             - {name: mcp-hub-certificates, mountPath: /certificates, readOnly: true}
             - {name: mcp-gateway-config, mountPath: /gateway}
+            {{- if (.Values.mcp.vault).address }}
+            - {name: vault-token, mountPath: /vault, readOnly: true}
+            {{- end }}
             {{- end }}
           {{- end }}
           ports:
@@ -286,6 +293,11 @@ spec:
         - {name: mcp-hub-certificates, emptyDir: {medium: Memory}}
         - {name: mcp-gateway-certificates, emptyDir: {medium: Memory}}
         - {name: mcp-gateway-config, emptyDir: {}}
+        {{- if (.Values.mcp.vault).address }}
+        - name: vault-token
+          secret:
+            secretName: {{ required "mcp.vault.tokenSecret names the Secret with the token" .Values.mcp.vault.tokenSecret | quote }}
+        {{- end }}
         {{- end }}
       {{- end }}
 ---

@@ -1,4 +1,4 @@
-# ADR-0110: A review by event, and notices for a person
+# ADR-0115: A review by event, and notices for a person
 
 Status: proposed 2026-12-26 with its code. Builds on [ADR-0094](0094-work-that-starts-at-a-time.md) and [ADR-0067](0067-notifications-for-programs.md). [#455](https://github.com/i-Hun/kumonren/issues/455).
 

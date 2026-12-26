@@ -5,6 +5,7 @@
 //// the charge, never the call. An unsettled send too old to be in flight with
 //// no saved answer was abandoned: the next id takes its place (ADR-0047).
 
+import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
@@ -260,6 +261,8 @@ fn attempt(
           input_tokens: answer.input_tokens,
           output_tokens: answer.output_tokens,
           cache: answer.cache,
+          input_bytes: bit_array.byte_size(bit_array.from_string(command.input)),
+          route: domain.name(route),
         )
       let save_failure = case answers.save(request_id, saved) {
         Ok(Nil) -> None

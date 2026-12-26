@@ -4,9 +4,8 @@
 //// its versions and labels; this module decides which text may become one. A
 //// text that does not pass the check is neither reviewed nor published, and
 //// `read_skill` gives only texts that passed it. A skill is data: nothing here
-//// runs any part of it, and it gives no right.
-////
-//// An agent that people write is kept the same way, with `AGENT.md` for `SKILL.md`.
+//// runs any part of it, and it gives no right. An agent that people write is
+//// kept the same way, with `AGENT.md` for `SKILL.md`.
 ////
 //// `scopes` are the scopes in which the person may take this step, as in the
 //// registry. History and labels of a skill are read and moved through the
@@ -25,9 +24,8 @@
 
 import gleam/dict.{type Dict}
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import gleam/result
-import gleam/string
 import pog
 import registry
 import skill_hub/adapters
@@ -202,6 +200,11 @@ pub fn inspect(
       findings: list.map(found.findings, finding),
     )
   })
+}
+
+/// What the check of submit and publish finds in files that are not stored.
+pub fn findings(name: String, files: List(File)) -> List(Finding) {
+  check.unstored(name, list.map(files, file_to_domain)) |> list.map(finding)
 }
 
 /// A step of `registry.change_state`. Submit and publish check the text first
@@ -472,10 +475,7 @@ pub fn source_kind(source: Source) -> String {
 
 /// The same entry without its first directory; an entry at the top has none.
 pub fn below_top(entry: Entry) -> Option(Entry) {
-  case string.split_once(entry.path, "/") {
-    Ok(#(_, "")) | Error(_) -> None
-    Ok(#(_, below)) -> Some(outside.Entry(..entry, path: below))
-  }
+  outside.below_top(entry)
 }
 
 pub fn file_entry(path: String, bytes: BitArray) -> Entry {

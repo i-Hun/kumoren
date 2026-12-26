@@ -264,6 +264,7 @@ pub fn snapshot(
   input_tokens: Int,
   result_bytes: Int,
   image_tokens: Int,
+  density: Option(Density),
 ) -> Result(#(List(Message), Int), SnapshotError) {
   let limits =
     planner.Limits(
@@ -271,6 +272,7 @@ pub fn snapshot(
       result_bytes:,
       image_tokens:,
       full_tokens: input_tokens,
+      density: option.map(density, measured),
     )
   use _ <- result.try(
     planner.check(limits) |> result.replace_error(InvalidSnapshotLimits),
@@ -341,6 +343,21 @@ pub const cut_reply_notice = authorship.cut_reply_notice
 /// JSON bytes without quotes, also used for `summary_bytes`.
 pub const escaped_bytes = size.escaped_bytes
 
+/// The provider's token count of one request and the bytes of its input.
+pub type Density {
+  Density(tokens: Int, bytes: Int)
+}
+
+/// The tokens of `bytes` of input that the provider has already seen, such as
+/// the tools. Without a measurement every byte counts as a token.
+pub fn weigh(bytes: Int, density: Option(Density)) -> Int {
+  size.weigh(bytes, option.map(density, measured))
+}
+
+fn measured(density: Density) -> size.Density {
+  size.Density(tokens: density.tokens, bytes: density.bytes)
+}
+
 /// Input excludes tools and output. Results over `result_bytes` are shortened.
 /// An image counts `image_tokens`; with 0 the model sees none.
 /// Negative cuts name session messages; positive cuts stay turn-local.
@@ -354,9 +371,16 @@ pub fn prepare_context(
   full_tokens full_tokens: Int,
   result_bytes result_bytes: Int,
   image_tokens image_tokens: Int,
+  density density: Option(Density),
 ) -> Result(Context, Refusal) {
   let limits =
-    planner.Limits(input_tokens:, result_bytes:, image_tokens:, full_tokens:)
+    planner.Limits(
+      input_tokens:,
+      result_bytes:,
+      image_tokens:,
+      full_tokens:,
+      density: option.map(density, measured),
+    )
   let command = prepare.Command(turn_id:, limits:, summary:, said:, exchanges:)
   case prepare.handle(store, command) {
     Ok(planner.Fits(messages:, tokens:)) ->

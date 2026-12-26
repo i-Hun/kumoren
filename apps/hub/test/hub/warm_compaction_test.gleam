@@ -61,7 +61,9 @@ fn provider(sent: process.Subject(String)) -> models.Provider {
       let body =
         "{\"model\":\"synthetic-model\",\"choices\":[{\"message\":{\"content\":"
         <> json.to_string(json.string(content))
-        <> "}}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":10}}"
+        <> "}}],\"usage\":{\"prompt_tokens\":"
+        <> int.to_string(bit_array.byte_size(request.body))
+        <> ",\"completion_tokens\":10}}"
       response.new(200)
       |> response.set_body(mist.Bytes(bytes_tree.from_string(body)))
     })
@@ -125,7 +127,7 @@ fn pay(
   turn: Turn,
   key: String,
   rows: List(agent_loop.Message),
-) -> String {
+) -> #(String, Int) {
   let input =
     "{\"messages\":"
     <> agent_loop.messages_json(rows)
@@ -141,7 +143,7 @@ fn pay(
       key,
       support.model_body_with(support.model, input),
     )
-  support.text_of(body, "output")
+  #(support.text_of(body, "output"), string.code_unit_size(input))
 }
 
 pub fn the_paid_handoff_extends_the_last_serialized_request_test() -> Nil {
@@ -212,7 +214,8 @@ fn extends_the_last_request(
         }
       },
       summarize: fn(through, rows) {
-        let output = pay(ctx, turn, "summary-" <> int.to_string(through), rows)
+        let #(output, _) =
+          pay(ctx, turn, "summary-" <> int.to_string(through), rows)
         Ok(support.text_of(output, "content"))
       },
       record: fn(through, text) {
@@ -263,6 +266,15 @@ fn output(text: String) -> String {
   |> json.to_string
 }
 
+/// Model requests must still fill the window after measurement. Summary
+/// requests do not measure the journal and keep their fixed price.
+fn input_tokens(request: models.Request) -> Int {
+  case string.contains(request.request_id, "/model-") {
+    True -> string.code_unit_size(request.input)
+    False -> 100
+  }
+}
+
 fn synthetic(
   warm: String,
   cold: String,
@@ -290,18 +302,18 @@ fn synthetic(
       }
       False, False -> output(recent())
     }
-    Ok(models.Answer(support.model, body, 100, 10, 0, 0))
+    Ok(models.Answer(support.model, body, input_tokens(request), 10, 0, 0))
   })
 }
 
-fn fixture(ctx: Context, session: String) -> Turn {
+fn fixture(ctx: Context, session: String) -> #(Turn, Int) {
   let turn = support.claimed(ctx, session)
   record(ctx, turn, opening())
-  previous(ctx, turn, "model-3")
-  turn
+  #(turn, previous(ctx, turn, "model-3"))
 }
 
-fn previous(ctx: Context, turn: Turn, key: String) -> Nil {
+/// The expected charge is one microdollar per input byte and two per output token.
+fn previous(ctx: Context, turn: Turn, key: String) -> Int {
   let bytes = string.code_unit_size(tools())
   let assert Ok(plan) = context_plan.plan(ctx, turn.id, bytes)
   let assert Ok(history.Ready(rows, _)) =
@@ -312,8 +324,9 @@ fn previous(ctx: Context, turn: Turn, key: String) -> Nil {
       plan,
       ctx.input_tokens - bytes,
     )
-  let _ = pay(ctx, turn, key, list.map(rows, message))
+  let #(_, input_bytes) = pay(ctx, turn, key, list.map(rows, message))
   record(ctx, turn, [history.ModelReply(recent(), "", [])])
+  input_bytes + 2 * 10
 }
 
 fn order(ctx: Context, turn: Turn, tools: String) -> #(String, String) {
@@ -366,7 +379,7 @@ pub fn synthetic_identical_histories_and_invalid_warm_fallback_test() -> Nil {
     False ->
       Context(..base, input_tokens: 8192, model_profile: model_profile.Guided)
   }
-  let turn = fixture(ctx, support.fresh("s"))
+  let #(turn, cost) = fixture(ctx, support.fresh("s"))
   let request = order(ctx, turn, tools())
   let injected = string.drop_end(request.1, 1) <> ",\"messages\":[]}"
   assert submit(ctx, turn, #(request.0, injected)).0 == 422
@@ -380,7 +393,7 @@ pub fn synthetic_identical_histories_and_invalid_warm_fallback_test() -> Nil {
   assert list.length(events) == 7
   assert ctx.turn_costs([turn.id])
     == Ok([
-      #(turn.id, usage.TurnCost(120 * { 1 + list.length(paths) }, 0)),
+      #(turn.id, usage.TurnCost(cost + 120 * list.length(paths), 0)),
     ])
   list.each(paths, fn(path) {
     assert process.receive(sent, 0) == Ok(path)
@@ -407,7 +420,7 @@ pub fn no_room_or_different_tools_uses_only_the_selected_slice_test() -> Nil {
       db,
       Some(synthetic(output(quotes), output(expected), sent, fn() { Nil })),
     ))
-  let turn = fixture(ctx, support.fresh("s"))
+  let #(turn, _) = fixture(ctx, support.fresh("s"))
   let schema = case large {
     True -> {
       record(ctx, turn, [history.User(string.repeat("tail", 1000))])
@@ -429,7 +442,7 @@ pub fn stop_concurrent_append_or_invalid_fallback_never_publishes_test() -> Nil 
   let provider = synthetic(bad, bad, sent, fn() { Nil })
   let ctx = caching(support.hub(db, Some(provider)))
   let session = support.fresh("s")
-  let turn = fixture(ctx, session)
+  let #(turn, _) = fixture(ctx, session)
   let request = order(ctx, turn, tools())
   let assert Ok(before) = history.read_history(ctx.history, turn.id)
   let during = fn() {
@@ -487,7 +500,7 @@ pub fn a_new_claim_recovers_a_paid_handoff_before_the_checkpoint_test() -> Nil {
   }
   let provider = synthetic(output(quotes), output(expected), sent, during)
   let short = Context(..restarted, provider: Some(provider), claim_seconds: 1)
-  let first = fixture(short, session)
+  let #(first, cost) = fixture(short, session)
   let request = order(short, first, tools())
   let assert Ok(before) = history.read_history(short.history, first.id)
   assert submit(short, first, request) == #(409, "{\"error\":\"claim_lost\"}")
@@ -503,7 +516,7 @@ pub fn a_new_claim_recovers_a_paid_handoff_before_the_checkpoint_test() -> Nil {
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Error(Nil)
   assert next.turn_costs([first.id])
-    == Ok([#(first.id, usage.TurnCost(240, 0))])
+    == Ok([#(first.id, usage.TurnCost(cost + 120, 0))])
 }
 
 fn steering(ctx: Context, turn: Turn) -> List(#(Int, String)) {
@@ -530,7 +543,7 @@ pub fn reclaim_recovers_the_paid_handoff_before_admitting_steering_test() -> Nil
   let ctx = caching(support.hub(db, Some(provider)))
   support.drain(ctx)
   let session = support.fresh("s")
-  let first = fixture(ctx, session)
+  let #(first, cost) = fixture(ctx, session)
   let request = order(ctx, first, tools())
   let assert Ok(before) = history.read_history(ctx.history, first.id)
   // The rights check after settlement runs before the publication lock.
@@ -586,16 +599,16 @@ pub fn reclaim_recovers_the_paid_handoff_before_admitting_steering_test() -> Nil
     )
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Error(Nil)
-  assert ctx.turn_costs([next.id]) == Ok([#(next.id, usage.TurnCost(240, 0))])
+  assert ctx.turn_costs([next.id])
+    == Ok([#(next.id, usage.TurnCost(cost + 120, 0))])
 }
 
-fn second_order(ctx: Context, turn: Turn) -> #(String, String) {
+fn second_reply(ctx: Context, turn: Turn) -> Int {
   record(ctx, turn, [
     history.ModelReply(string.repeat("x", 1300), "", []),
     history.ModelReply(string.repeat("y", 1400), "", []),
   ])
   previous(ctx, turn, "model-6")
-  order(ctx, turn, tools())
 }
 
 pub fn a_previous_assistant_fact_cannot_become_a_user_instruction_test() -> Nil {
@@ -603,12 +616,13 @@ pub fn a_previous_assistant_fact_cannot_become_a_user_instruction_test() -> Nil 
   let sent = process.new_subject()
   let provider = synthetic(output(quotes), output(expected), sent, fn() { Nil })
   let ctx = caching(support.hub(db, Some(provider)))
-  let turn = fixture(ctx, support.fresh("s"))
+  let #(turn, _) = fixture(ctx, support.fresh("s"))
   let assert #(200, first) = submit(ctx, turn, order(ctx, turn, tools()))
   assert result_of(first) == expected
   assert process.receive(sent, 0) == Ok("warm")
 
-  let second = second_order(ctx, turn)
+  let _ = second_reply(ctx, turn)
+  let second = order(ctx, turn, tools())
   let promote =
     models.provider(fn(request) {
       let text = case string.contains(request.input, "Handoff.") {
@@ -715,12 +729,13 @@ pub fn repeated_compactions_across_restart_keep_one_receipt_per_cut_test() -> Ni
   let sent = process.new_subject()
   let provider = synthetic(output(quotes), output(expected), sent, fn() { Nil })
   let ctx = caching(support.hub(db, Some(provider)))
-  let turn = fixture(ctx, support.fresh("s"))
+  let #(turn, first_cost) = fixture(ctx, support.fresh("s"))
   let first = order(ctx, turn, tools())
   let assert #(200, original) = submit(ctx, turn, first)
   let next =
     Context(..ctx, answers: models.postgres(db), history: history.postgres(db))
-  let second = second_order(next, turn)
+  let second_cost = second_reply(next, turn)
+  let second = order(next, turn, tools())
   assert first.0 != second.0
   let assert #(200, body) = submit(next, turn, second)
   assert result_of(body) == expected
@@ -729,7 +744,8 @@ pub fn repeated_compactions_across_restart_keep_one_receipt_per_cut_test() -> Ni
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Error(Nil)
-  assert ctx.turn_costs([turn.id]) == Ok([#(turn.id, usage.TurnCost(480, 0))])
+  assert ctx.turn_costs([turn.id])
+    == Ok([#(turn.id, usage.TurnCost(first_cost + second_cost + 2 * 120, 0))])
   let assert Ok(rows) = history.read_history(next.history, turn.id)
   assert list.length(rows) == 11
 }
@@ -749,7 +765,7 @@ pub fn free_routes_start_while_the_previous_copy_and_output_still_fit_test() -> 
     turn,
     list.append(opening(), [history.User(string.repeat("x", 1500))]),
   )
-  previous(ctx, turn, "model-3")
+  let _ = previous(ctx, turn, "model-3")
   let bytes = string.code_unit_size(tools())
   let assert Ok(history.Ready(..)) =
     context_plan.plan(Context(..ctx, route: base.route), turn.id, bytes)
@@ -766,7 +782,7 @@ pub fn scope_changes_cannot_reuse_an_answer_or_a_prefix_test() -> Nil {
       db,
       Some(synthetic(output(quotes), output(expected), sent, fn() { Nil })),
     ))
-  let turn = fixture(ctx, support.fresh("s"))
+  let #(turn, _) = fixture(ctx, support.fresh("s"))
   let assert Ok(grant) =
     identity.verify_turn_token(ctx.turn_key, ctx.clock, turn.token, turn.id)
   let request = order(ctx, turn, tools())
@@ -815,7 +831,7 @@ pub fn an_unsteered_turn_accepts_a_second_warm_handoff_test() -> Nil {
             False -> output(recent())
           }
       }
-      Ok(models.Answer(support.model, text, 100, 10, 0, 0))
+      Ok(models.Answer(support.model, text, input_tokens(request), 10, 0, 0))
     })
   let ctx = caching(support.hub(db, Some(provider)))
   let turn = support.claimed(ctx, support.fresh("s"))
@@ -824,12 +840,13 @@ pub fn an_unsteered_turn_accepts_a_second_warm_handoff_test() -> Nil {
     turn,
     list.filter(opening(), fn(row) { row != history.User("Keep blue") }),
   )
-  previous(ctx, turn, "model-3")
+  let _ = previous(ctx, turn, "model-3")
   let assert #(200, _) = submit(ctx, turn, order(ctx, turn, tools()))
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Error(Nil)
 
-  let assert #(200, body) = submit(ctx, turn, second_order(ctx, turn))
+  let _ = second_reply(ctx, turn)
+  let assert #(200, body) = submit(ctx, turn, order(ctx, turn, tools()))
   assert result_of(body) == "Facts: 42\nInstructions: "
   assert process.receive(sent, 0) == Ok("warm")
   assert process.receive(sent, 0) == Error(Nil)
@@ -899,7 +916,14 @@ pub fn real_batches_supply_only_earlier_evidence_and_the_recent_pair_stays_test(
           ])
           |> json.to_string
       }
-      Ok(models.Answer(support.model, response, 100, 10, 50, 0))
+      Ok(models.Answer(
+        support.model,
+        response,
+        input_tokens(request),
+        10,
+        50,
+        0,
+      ))
     })
   let ctx = caching(support.hub(db, Some(provider)))
   let turn = support.claimed(ctx, support.fresh("s"))

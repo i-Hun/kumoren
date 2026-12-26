@@ -9,6 +9,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import hub/context
+import hub/spend_limits
 import people
 import pog
 import rights
@@ -84,15 +85,27 @@ pub fn limits(db: pog.Connection) -> Result(String, Failure) {
   |> string.join("\n")
 }
 
+/// What may follow the amount of a limit in a command: nothing for one that
+/// never starts over, `day` or `month`.
+pub fn every(words: List(String)) -> Option(spend_limits.Every) {
+  case words {
+    [] -> Some(spend_limits.Never)
+    ["day"] -> Some(spend_limits.Day)
+    ["month"] -> Some(spend_limits.Month)
+    _ -> None
+  }
+}
+
 /// Only for a person who has signed in at least once. `None` removes the limit.
 pub fn limit_person(
   db: pog.Connection,
   person_id: String,
   limit_micro: Option(Int),
+  every: spend_limits.Every,
 ) -> Result(String, Failure) {
   use names <- result.try(names(db))
   use <- bool.guard(!dict.has_key(names, person_id), Error(NoSuchPerson))
-  set_limit(db, "person/" <> person_id, limit_micro)
+  set_limit(db, "person/" <> person_id, limit_micro, every)
 }
 
 /// Only for a team that exists. `None` removes the limit.
@@ -100,6 +113,7 @@ pub fn limit_team(
   db: pog.Connection,
   name: String,
   limit_micro: Option(Int),
+  every: spend_limits.Every,
 ) -> Result(String, Failure) {
   let scope = "team/" <> name
   use exists <- result.try(
@@ -107,7 +121,7 @@ pub fn limit_team(
     |> result.map_error(TeamNotRead),
   )
   use <- bool.guard(!exists, Error(NoSuchTeam))
-  set_limit(db, scope, limit_micro)
+  set_limit(db, scope, limit_micro, every)
 }
 
 /// Records the real price of a request whose outcome was not known.
@@ -182,18 +196,29 @@ fn set_limit(
   db: pog.Connection,
   account: String,
   limit_micro: Option(Int),
+  every: spend_limits.Every,
 ) -> Result(String, Failure) {
+  let each = case every {
+    spend_limits.Never -> ""
+    spend_limits.Day -> " in a day"
+    spend_limits.Month -> " in a month"
+  }
   usage.set_limit(
     usage.postgres(db),
     account:,
-    period: context.period,
+    period: spend_limits.period_of(every, context.period),
     limit_micro:,
   )
   |> result.map(fn(_) {
     case limit_micro {
       Some(limit) ->
-        account <> " may spend " <> int.to_string(limit) <> " microdollars."
-      None -> account <> " has no limit."
+        account
+        <> " may spend "
+        <> int.to_string(limit)
+        <> " microdollars"
+        <> each
+        <> "."
+      None -> account <> " has no limit" <> each <> "."
     }
   })
   |> result.map_error(LimitRefused)

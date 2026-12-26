@@ -37,6 +37,7 @@ A skill is written instructions, with tables or templates, that agents follow fo
 - **Skills** (`/app/skills`) finds those you may use and lets you write your own. **Import skills** there takes ready ones from a commit of a repository or an archive, as drafts.
 - A new version is a draft. **Send to review**, then whoever may publish it (for your own skill, you) presses **Publish** and **Put in use**.
 - To change somebody else's skill, open it and **Propose a change**. The answer is under **Proposed changes**.
+- After work with several steps your agent may suggest a skill. Nothing is saved until you press **Keep for me**; with the agent of a team you can also send it to the team for review. The suggestion shows in the web only.
 - You can share a skill that you publish with a team.
 
 ## Agents
@@ -67,7 +68,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model or day, and saves it as CSV. A lead sees their team too. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 

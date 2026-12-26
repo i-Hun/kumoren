@@ -166,7 +166,8 @@ fn failure_to_string(failure: Failure) -> String {
     UnknownCommand ->
       "usage: gleam run -- replay TURN_ID | people | administrator ID | disable ID | enable ID"
       <> " | erase ID | team ADMIN_ID NAME PERSON_ID | spend [turns] | limits"
-      <> " | limit person ID MICRO|none | limit team NAME MICRO|none"
+      <> " | limit person ID MICRO|none [day|month]"
+      <> " | limit team NAME MICRO|none [day|month]"
       <> " | server ..."
       <> " | settle REQUEST_ID MODEL INPUT_TOKENS OUTPUT_TOKENS COST_MICRO | audit [AFTER_ID]"
       <> " | sandboxes | objects | bucket | maintenance | rights-now | restored RIGHTS_FILE | restored --without-rights"

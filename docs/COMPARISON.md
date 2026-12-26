@@ -60,12 +60,13 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Work with code on GitHub | yes | yes | yes |  |
 | A pull request event starts a review | yes | no | yes |  |
 
+- Kumonren sizes sent history by provider tokens.
 - OCE's script calls and tools on demand come from the bundled runtime; its MCP calls use the agent's account.
 - Kumonren: no named approvers.
 
 ## Agents, teams, work
 
-Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md).
+Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/overview.mdx), [multi-agent.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/multi-agent.mdx), [skills.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/skills.mdx); OCE [agents.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agents.md), [agent-automations.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-automations.md), [presets.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/presets.md), [gateway-tool-policy.ts](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/apps/controller/src/drivers/compute/gateway-tool-policy.ts).
 
 | Capability | Omnara | OCE | Kumonren | Issue, card |
 |---|---|---|---|---|
@@ -80,11 +81,12 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Schedules, webhooks and wake-ups | yes | partial | yes | #135 t_d489326e |
 | Skills with versions, review, sharing | partial | partial | yes |  |
 | Skill and plugin package import | partial | yes | yes |  |
+| Agent suggests a skill after work | no | partial | yes |  |
 | Memory the agent reads and writes, with search | yes | partial | yes |  |
 | Memory screen | yes | partial | yes |  |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not individuals. By default, agent cards finish without review. Goal judges see only result text. Memory search requires an engine. Imports accept native JSON and Hermes exports.
+- Kumonren shares agents with teams, not individuals. By default, agent cards finish without review. Goal judges see only result text. Memory search requires an engine. Imports accept native JSON and Hermes exports. Skill suggestions are web-only.
 
 ## Sandbox, machines, keys
 
@@ -99,7 +101,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
-| External secret store | no | yes | no | none |
+| External secret store | no | yes | partial | #454 |
 | Rotation of the sealing secret | partial | partial | yes |  |
 
 - Omnara's Docker pools are for demos and it has no Kubernetes provider, but it offers [cloud sandboxes](#not-taken). OCE's Compose driver rejects new agents' authentication.
@@ -115,9 +117,9 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Who may enter, admin page | yes | yes | yes |  |
 | Directory provisioning (SCIM, groups) | no | yes | yes |  |
 | Teams and roles | yes | yes | yes |  |
-| Spend limits per person and team | partial | no | partial | none |
+| Spend limits per person and team | partial | no | yes |  |
 | Spend and limits in web and API | yes | partial | yes |  |
-| Cost estimates and usage over time | yes | partial | no | none |
+| Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
 | Agent runtime logs and diagnostics in the web | partial | yes | no | none |
@@ -132,7 +134,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Measured load of a large company | no | no | no | #217 t_bc079ba4 |
 | User and operator guide | yes | yes | yes |  |
 
-- Omnara budgets reset daily to monthly but are not per person. Kumonren's limits never reset.
+- Omnara budgets reset daily to monthly but are not per person. Kumonren's installation budget never resets.
 
 ## ADR-0047 rows
 

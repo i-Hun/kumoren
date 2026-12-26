@@ -189,6 +189,7 @@ watch(
                 :model="chat.conversation?.model"
                 :live-text="message.turn.turn_id === chat.liveTurn?.turn_id ? chat.liveText : ''"
                 :past="past?.has(message.turn.turn_id)"
+                :team="address.team"
               />
               <FileLinks
                 v-if="message.given.length > 0"

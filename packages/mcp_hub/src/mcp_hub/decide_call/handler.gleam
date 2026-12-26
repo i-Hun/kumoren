@@ -38,6 +38,8 @@ pub type Refusal {
   NeedsYes
   /// The server wants the key of the person, and there is none.
   NotConnected
+  /// The secret store that holds the key of this server does not answer.
+  SecretStoreAway(server: String)
 }
 
 /// A yes with the header that holds the key of the server, if it has one and the
@@ -76,6 +78,7 @@ pub fn handle(
       case refusal {
         server_key.NotConnected(_) -> NotConnected
         server_key.Store(error) -> Offer(offered.Store(error))
+        server_key.SecretStoreAway(server:) -> SecretStoreAway(server)
       }
     }),
   )

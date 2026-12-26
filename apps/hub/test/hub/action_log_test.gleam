@@ -20,6 +20,7 @@ import hub/gateway
 import hub/operator
 import hub/router
 import hub/send_support
+import hub/spend_limits
 import hub/support
 import people
 import storage
@@ -186,7 +187,8 @@ pub fn changes_of_roles_and_limits_are_recorded_test() -> Nil {
   let assert Ok(_) = operator.run(db, operator.AddToTeam(admin, name, member))
   let assert Error(_) =
     operator.run(db, operator.AddToTeam(stranger, name <> "x", member))
-  let assert Ok(_) = operator.run(db, operator.LimitPerson(member, Some(5)))
+  let assert Ok(_) =
+    operator.run(db, operator.LimitPerson(member, Some(5), spend_limits.Never))
   let entries = log.after(db, start)
   assert log.who(log.targeting(entries, "team/" <> name))
     == [
