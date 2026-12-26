@@ -29,6 +29,7 @@ import hub/split_task
 import hub/turn_access
 import hub/wake_tool
 import hub/webhook/report
+import hub/wiki_tools
 import identity
 import mcp_calls
 import mcp_hub
@@ -99,6 +100,10 @@ pub fn handle(request: Request, context: Context, turn_id: String) -> Response {
           run(context, gateway, call)
         }
         _, _, Some(engine) if granted -> memory_tools.run(context, engine, call)
+        _, _, _
+          if granted
+          && { name == wiki_tools.search_tool || name == wiki_tools.read_tool }
+        -> wiki_tools.run(context, call)
         _, _, _ if granted && name == question_api.tool -> {
           use <- holding(context, grant)
           use _ <- held_call.may_work(context, grant)

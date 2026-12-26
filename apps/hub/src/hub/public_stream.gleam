@@ -1,14 +1,15 @@
-//// The server in front of Wisp, for the routes that stream.
+//// Dispatches streaming routes of the public API before Wisp handles the request.
 
 import gleam/http/request.{type Request as HttpRequest} as http_request
 import gleam/http/response.{type Response as HttpResponse}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import hub/context.{type Context}
-import hub/public_api
+import hub/public_api.{AboutCaller, Answer, ForPrograms, Stream, WithoutSession}
 import mist
 
-/// The server: streaming routes go to Mist, the rest to `wisp_handler`.
+/// The handler of the server: a streaming route goes to Mist, every other
+/// request to `wisp_handler`.
 pub fn mist_handler(
   wisp_handler: fn(HttpRequest(mist.Connection)) ->
     HttpResponse(mist.ResponseData),
@@ -35,14 +36,12 @@ fn stream(
     ["api", "v1", ..path] ->
       list.find_map(public_api.routes(), fn(route) {
         case route.run {
-          public_api.Stream(run) ->
+          Stream(run) ->
             public_api.values(route.path, path)
             |> option.map(fn(values) { #(run, values) })
             |> option.to_result(Nil)
-          public_api.Answer(_)
-          | public_api.AboutCaller(_)
-          | public_api.ForPrograms(_)
-          | public_api.WithoutSession(_) -> Error(Nil)
+          Answer(_) | AboutCaller(_) | ForPrograms(_) | WithoutSession(_) ->
+            Error(Nil)
         }
       })
       |> option.from_result

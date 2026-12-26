@@ -6,6 +6,8 @@ const leaving = ref(false)
 const agents = useAgents()
 const { spend, load: loadSpend } = useSpend()
 useWhenSignedIn(loadSpend)
+const wiki = useWiki()
+useWhenSignedIn(wiki.load)
 // A limit may be near after the work that the person just watched.
 watch(() => route.path, loadSpend)
 // Only where there are others can a call wait for the yes of this person.
@@ -79,6 +81,7 @@ const pages = computed(() =>
     { label: 'Teams', icon: 'i-lucide-users', to: '/teams' },
     { label: 'Schedules and events', icon: 'i-lucide-alarm-clock', to: '/schedules', exact: true },
     { label: 'Memory', icon: 'i-lucide-brain', to: '/memory', exact: true },
+    ...(wiki.shows.value ? [{ label: 'Wiki', icon: 'i-lucide-library', to: '/wiki' }] : []),
     { label: 'Keys for programs', icon: 'i-lucide-key-round', to: '/keys', exact: true },
     { label: 'Your accounts', icon: 'i-lucide-plug', to: '/connections', exact: true },
     { label: 'Your instructions', icon: 'i-lucide-notebook-pen', to: '/instructions', exact: true },

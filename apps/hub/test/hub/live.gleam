@@ -14,9 +14,9 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import hub/api_stream
 import hub/config
 import hub/context.{type Context, Context}
+import hub/public_stream
 import hub/router
 import hub/support.{type Turn}
 import hub/turn_events/watcher
@@ -166,7 +166,7 @@ pub fn serve(context: Context) -> String {
   watch(context)
   let context = ffi.share(context)
   wisp_mist.handler(router.handle(_, context), wisp.random_string(64))
-  |> api_stream.mist_handler(context)
+  |> public_stream.mist_handler(context)
   |> start
 }
 

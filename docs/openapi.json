@@ -1072,6 +1072,983 @@
         }
       }
     },
+    "/api/v1/wiki/settings": {
+      "get": {
+        "summary": "Which wikis are on: of the installation, the own one and those of the teams. No page is there while the installation or its wiki is off.",
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "installation",
+                    "personal",
+                    "teams"
+                  ],
+                  "properties": {
+                    "installation": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "may_change": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "personal": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "may_change": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "team",
+                          "enabled",
+                          "may_change"
+                        ],
+                        "properties": {
+                          "team": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "may_change": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "of",
+                  "enabled"
+                ],
+                "properties": {
+                  "of": {
+                    "type": "string",
+                    "enum": [
+                      "installation",
+                      "personal",
+                      "team"
+                    ]
+                  },
+                  "team": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Switched."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/wiki/pages": {
+      "get": {
+        "summary": "The own pages, or with team those of that team, by title; at most 200. With q only those that hold every word of it.",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "pages"
+                  ],
+                  "properties": {
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "team",
+                          "kind",
+                          "agent",
+                          "title",
+                          "version",
+                          "confirmed_at"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "team": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "project",
+                              "person"
+                            ]
+                          },
+                          "agent": {
+                            "type": "string",
+                            "description": "The written agent whose section of a personal wiki the page is in, empty for the pages of every agent."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "confirmed_at": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "wiki_off or unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "wiki_off",
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_q",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_q"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "A new page, own or with team one of that team. A team page is about a project and of every agent.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "title",
+                  "statements"
+                ],
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "project",
+                      "person"
+                    ]
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "statements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "description": "Where the statement is from; without it, the person who writes it."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "wiki_off or unknown_team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "wiki_off",
+                        "unknown_team"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "page_exists: the subject has a page, id names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "page_exists",
+                        "page_deleted"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body, invalid_title, invalid_statements, invalid_kind, invalid_agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body",
+                        "invalid_title",
+                        "invalid_statements",
+                        "invalid_kind",
+                        "invalid_agent"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/wiki/pages/{id}": {
+      "get": {
+        "summary": "One page with the sources of its statements and every version.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "team",
+                    "kind",
+                    "agent",
+                    "title",
+                    "version",
+                    "confirmed_at",
+                    "may_edit",
+                    "may_delete",
+                    "history"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "team": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "project",
+                        "person"
+                      ]
+                    },
+                    "agent": {
+                      "type": "string",
+                      "description": "The written agent whose section of a personal wiki the page is in, empty for the pages of every agent."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "confirmed_at": {
+                      "type": "string"
+                    },
+                    "may_edit": {
+                      "type": "boolean"
+                    },
+                    "may_delete": {
+                      "type": "boolean"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "author",
+                          "title",
+                          "written_at",
+                          "statements"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer"
+                          },
+                          "author": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "null for an automatic version."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "written_at": {
+                            "type": "string"
+                          },
+                          "statements": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "text",
+                                "source",
+                                "by_person"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "by_person": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "The newest version first."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "A new version. seen is the version that was read. What a person wrote or removed, no automatic writer changes. The content the page has already writes no version and confirms it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 8000000,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "seen",
+                  "title",
+                  "statements"
+                ],
+                "properties": {
+                  "seen": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "statements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "description": "Where the statement is from; without it, the person who writes it."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed: there is a newer version than the one seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "changed"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedType"
+          },
+          "422": {
+            "description": "invalid_body, invalid_title, invalid_statements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_body",
+                        "invalid_title",
+                        "invalid_statements"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an own page, or one of a team as its lead, with all versions. No automatic writer makes it again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FormKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden or invalid_form_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden",
+                        "invalid_form_key"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_page: there is no such page for this person, or its wiki is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_page"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/written-agents": {
       "get": {
         "summary": "The agents that people wrote and that the person may choose for a new conversation: with their own agent, or with the one of the team that the query names.",
@@ -1411,7 +2388,7 @@
       "ModelChoice": {"type": "string", "description": "A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the original model is unknown or no longer available, start a new conversation (409 model_unavailable)."},
       "Models": {"type": "array", "description": "The models that answered in the turn, each once.", "items": {"type": "string"}},
       "Steps": {"type": "array", "description": "What the agent did, in order. A long text is cut and says so.", "items": {"$ref": "#/components/schemas/Step"}},
-      "Step": {"oneOf": [{"type": "object", "required": ["kind", "model", "outcome"], "properties": {"kind": {"type": "string", "enum": ["model_call"]}, "model": {"type": "string"}, "outcome": {"type": "string", "enum": ["answered", "not_yet", "unknown", "not_sent"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name", "arguments", "outcome", "result"], "properties": {"kind": {"type": "string", "enum": ["tool_call"]}, "name": {"type": "string"}, "arguments": {"type": "string"}, "outcome": {"type": "string", "enum": ["returned", "started", "not_yet", "held", "unknown", "none"]}, "result": {"type": ["string", "null"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name"], "properties": {"kind": {"type": "string", "enum": ["document_read"]}, "name": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "event", "tool", "person"], "properties": {"kind": {"type": "string", "enum": ["approval"]}, "event": {"type": "string", "enum": ["asked", "approved", "denied", "used", "cancelled"]}, "tool": {"type": "string"}, "person": {"type": ["string", "null"]}}, "additionalProperties": false}]},
+      "Step": {"oneOf": [{"type": "object", "required": ["kind", "model", "outcome"], "properties": {"kind": {"type": "string", "enum": ["model_call"]}, "model": {"type": "string"}, "outcome": {"type": "string", "enum": ["answered", "not_yet", "unknown", "not_sent"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name", "arguments", "outcome", "result"], "properties": {"kind": {"type": "string", "enum": ["tool_call"]}, "name": {"type": "string"}, "arguments": {"type": "string"}, "outcome": {"type": "string", "enum": ["returned", "started", "not_yet", "held", "unknown", "none"]}, "result": {"type": ["string", "null"]}, "suggestion": {"type": "object", "description": "A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills.", "required": ["name", "description", "skill_md"], "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "skill_md": {"type": "string", "description": "SKILL.md, not cut."}}, "additionalProperties": false}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name"], "properties": {"kind": {"type": "string", "enum": ["document_read"]}, "name": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "event", "tool", "person"], "properties": {"kind": {"type": "string", "enum": ["approval"]}, "event": {"type": "string", "enum": ["asked", "approved", "denied", "used", "cancelled"]}, "tool": {"type": "string"}, "person": {"type": ["string", "null"]}}, "additionalProperties": false}]},
       "Message": {"type": "object", "required": ["sequence", "text", "correction_read", "turn"], "properties": {"sequence": {"type": "integer"}, "text": {"type": "string"}, "correction_read": {"type": ["boolean", "null"]}, "turn": {"$ref": "#/components/schemas/Turn"}}, "additionalProperties": false},
       "File": {"type": "object", "required": ["id", "name", "bytes", "turn_id"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "bytes": {"type": "integer"}, "turn_id": {"type": ["string", "null"], "description": "The turn whose agent gave the file. Null when the person attached it."}}, "additionalProperties": false},
       "TurnEvent": {"type": "object", "required": ["sequence", "turn_id", "kind", "facts", "created_at"], "properties": {"sequence": {"type": "integer"}, "turn_id": {"type": "string"}, "kind": {"type": "string"}, "facts": {"type": "object", "description": "Numbers and codes by name, by kind of the event."}, "created_at": {"type": "string", "description": "RFC 3339, UTC"}, "text": {"type": ["string", "null"], "description": "Only of a part of a reply; null when the text was deleted."}}, "additionalProperties": false},

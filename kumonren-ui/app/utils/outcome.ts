@@ -156,6 +156,12 @@ const texts: Record<string, string> = {
   unknown_memory: 'There is no such record any more, or it is not for you.',
   memory_search_off: 'Search is switched off on this hub.',
   memory_index_not_ready: 'The search index is being built. Try again later.',
+  wiki_off: 'This wiki is switched off.',
+  unknown_page: 'There is no such page, or it is not for you.',
+  page_exists: 'There is a page about this already.',
+  page_deleted: 'This page was deleted.',
+  changed: 'Somebody changed it meanwhile. Look again, then save.',
+  invalid_statements: 'A page has at most 100 statements, each with text.',
   transcription_failed: 'The recording could not be written down. Try again.',
 }
 
