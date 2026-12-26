@@ -38,6 +38,7 @@ pub fn postgres(db: pog.Connection) -> ports.Store {
     take_pass: fn(holder, ms) { passes.take(db, holder, ms) },
     keep_pass: fn(holder, ms) { passes.keep(db, holder, ms) },
     leave_pass: passes.leave(db, _),
+    chat_of: posts.chat_of(db, _),
   )
 }
 
@@ -177,4 +178,13 @@ pub fn alone(
       store.leave_pass(holder)
     }
   }
+}
+
+/// The account and the direct channel to write to a person who did not write
+/// now, none while they are not linked.
+pub fn chat_of(
+  store: ports.Store,
+  person_id: String,
+) -> Result(Option(#(String, String)), ports.Failure) {
+  store.chat_of(person_id)
 }

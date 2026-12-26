@@ -23,7 +23,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Slack | yes | yes | yes |  |
 | Microsoft Teams | no | yes | yes |  |
 | Discord | yes | no | yes |  |
-| Command-line client | yes | yes | yes |  |
+| Command-line client | yes | yes | yes; [local snapshots/rollback, @file, @url requests, AGENTS.md, trusted send hooks](guide/local-project.md) | #491 |
 | HTTP API with event stream and idempotent retries | yes | partial | yes |  |
 | Personal and service API keys, request limits | yes | partial | yes |  |
 | Kumonren offered as an MCP server | yes | no | yes |  |
@@ -61,7 +61,7 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 
 - Kumonren sizes sent history by provider tokens.
 - OCE's script calls and tools on demand come from the bundled runtime; its MCP calls use the agent's account.
-- Kumonren: approvers are named people, never automatic.
+- Kumonren approvers are never automatic.
 
 ## Agents, teams, work
 
@@ -96,7 +96,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Sandbox on Docker and Kubernetes, lasting disk | partial | partial | yes |  |
 | Image and size per agent | yes | partial | no | #287 t_a0843ce5 |
 | Egress rules per team and agent | partial | yes | yes |  |
-| Allow a refused host from the web | no | yes | no | none |
+| Allow a refused host from the web | no | yes | yes | Administrators, existing lists only |
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
@@ -121,7 +121,7 @@ Sources: Omnara [members.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/
 | Cost estimates and usage over time | yes | partial | yes |  |
 | Audit log read and export | no | yes | yes |  |
 | Audit of agent actions | partial | partial | yes |  |
-| Agent runtime logs and diagnostics in the web | partial | yes | no | none |
+| Agent runtime logs and diagnostics in the web | partial | yes | partial | Recent sandbox events and configuration, not process output |
 | MCP servers managed in the web | yes | yes | yes |  |
 | Metrics, readiness, alerts | yes | partial | yes |  |
 | Traces over OTLP | yes | yes | yes |  |

@@ -48,6 +48,10 @@ pub fn line(trigger: triggers.Trigger) -> String {
     Some(script) -> "\n  script: " <> script
     None -> ""
   }
+  let report = case trigger.report == triggers.kept {
+    True -> ""
+    False -> "\n  report: " <> triggers.report_name(trigger.report)
+  }
   trigger.id
   <> " \""
   <> trigger.name
@@ -57,4 +61,5 @@ pub fn line(trigger: triggers.Trigger) -> String {
   <> "\n  prompt: "
   <> trigger.prompt
   <> script
+  <> report
 }

@@ -19,6 +19,8 @@ pub type Body {
     cron: Option(String),
     zone: Option(String),
     event: Option(Event),
+    /// `kept`, `chat` or `chat_if_news`.
+    report: String,
   )
 }
 
@@ -39,6 +41,7 @@ pub fn decoder() -> Decoder(Body) {
     None,
     decode.optional(event_decoder()),
   )
+  use report <- decode.optional_field("report", "kept", decode.string)
   decode.success(Body(
     name:,
     prompt:,
@@ -49,6 +52,7 @@ pub fn decoder() -> Decoder(Body) {
     cron:,
     zone:,
     event:,
+    report:,
   ))
 }
 

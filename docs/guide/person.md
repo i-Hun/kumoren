@@ -10,7 +10,7 @@ Open the address that your company gave you and sign in. On your own computer it
 - **Under the message box** you see the state and what the conversation has cost.
 - The menu of a conversation renames it or removes it from your list. Removing hides it; it deletes nothing.
 
-The agent may ask a question with a few answers. Pick one or write your own; after the time shown, it takes the default.
+Sometimes the agent asks a question with a few answers. Pick one or write your own. Without an answer before the time shown, it goes on with the default.
 
 ## Your instructions
 
@@ -22,11 +22,9 @@ The agent may ask a question with a few answers. Pick one or write your own; aft
 
 ## Approvals
 
-Your company decides what agents ask first. By default almost nothing: they change, send and delete on their own.
+Your company decides what agents ask first. By default they ask almost nothing: they change, send and delete through their tools on their own.
 
-When one asks, the card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole, with everything on it shown.
-
-An administrator can name who must allow a tool, at every level of autonomy. If that is you, see **Approvals** in the menu.
+The card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole. Some tools need a named approver: see **Approvals**.
 
 ## Your accounts
 
@@ -34,7 +32,7 @@ Some tools work in your name, for example in GitLab. **Your accounts** (`/app/co
 
 ## Files
 
-Attach files with the paper clip. Results come back as files under the answer. A file may have 10 MB, a message 10 files, all your files 1 GB. Attaching needs a sandbox.
+Attach files with the paper clip and ask about them. Results come back as files under the answer. A file may have 10 MB, a message 10 files, and all your files together 1 GB. Attaching works only where your agent has a sandbox.
 
 ## Skills
 
@@ -51,7 +49,7 @@ A skill is written instructions, with tables or templates, that agents follow fo
 An agent is one text for one job: what to do, and the tools and skills for it. It gives you no rights beyond your own.
 
 - **New conversation:** choose it under **Written agent**. A conversation keeps its agent.
-- **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds. Its publisher can share a team or company agent with single people, under **Who else may use it**.
+- **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
 - Review, publishing and going back to an older version work as for a skill.
 
@@ -59,7 +57,7 @@ An agent is one text for one job: what to do, and the tools and skills for it. I
 
 Ask your personal agent to remember something, and it can find it in later conversations. The agent of a team only reads memory. After a tool has brought outside text into the conversation, you are asked before it remembers. This works only where your operator has set up memory.
 
-**Memory** shows everything kept about you and whether you, your agent or a sharer wrote it. Search, add, correct and delete records there. **Share** copies one into a team; the sharer and the team lead may correct or delete the copy. **Export** saves the list. Search needs memory set up by your operator.
+**Memory** shows what is kept about you and who each record is from. Search, add, correct or delete your records there. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file. Search works only where your operator has set up memory.
 
 ## Team board
 
@@ -74,11 +72,11 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is an estimate from the tokens and the prices your company set. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is estimated from tokens and your company's prices. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
 
 ## Schedules and events
 
-**Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits. The page shows the past starts, pauses and removes. For events it shows the address and the secret for the program once. Your agent can also schedule when asked.
+**Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits; its result can go to your chat. The page shows the past starts, pauses and removes. For events it shows the program's address and secret once. Your agent can also schedule, if asked.
 
 **A review of every pull request.** Connect your account of the forge in **Your accounts**, allow **Work while you are away**, and make a trigger on an event that says what to review and to answer in the pull request. Under **Only when this field** name the field and the values that should start it:
 
@@ -89,10 +87,10 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Action log
 
-**Action log** (`/app/audit`) says who did what, newest first. An administrator reads all of it, a team lead their team's, from the team page. Filter by person, action or days, and **Download** saves the result. It holds no secret or message text, and reading it is logged too.
+**Action log** (`/app/audit`) says who did what, the newest first. An administrator reads all of it, a lead of a team what is of their team, from the page of the team. Choose a person, an action or days, and **Download** saves your choice. It holds no secrets or message text, and records its own reading.
 
 ## Elsewhere
 
 - **Mattermost, Slack, Telegram, Discord, Microsoft Teams or WhatsApp:** open `/app/mattermost`, get a code and send `link CODE` to the bot of Kumonren. Then ask there, answer approvals with `approve CODE` or `deny CODE`, and write `stop` to stop. WhatsApp lets the bot write only within 24 hours of your last message: what comes later waits until you write.
 - **Work while you are away** (`/app/background`) lets agents finish what you asked for after your browser is closed.
-- **Keys for programs** (`/app/keys`) let your scripts ask your agent. The same page takes an address that is told when a conversation's work ends or waits for you.
+- **Keys for programs** (`/app/keys`) let your scripts ask your agent. The same page takes an address that hears when work in any of your conversations ends or waits for you.

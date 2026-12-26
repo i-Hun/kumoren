@@ -24,7 +24,15 @@ fn calendar() -> domain.Calendar(Nil) {
 }
 
 fn draft(name: String, prompt: String, plan: domain.Plan) -> domain.Draft {
-  Draft(team: None, name:, prompt:, conversation: None, plan:, script: None)
+  Draft(
+    team: None,
+    name:,
+    prompt:,
+    conversation: None,
+    plan:,
+    script: None,
+    report: domain.Kept,
+  )
 }
 
 pub fn a_draft_needs_a_name_and_a_prompt_test() -> Nil {
