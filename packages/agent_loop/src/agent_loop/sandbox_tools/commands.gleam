@@ -144,6 +144,10 @@ fn on_process(script: processes.Script, id: Int, more: List(String)) -> String {
   ])
 }
 
+pub fn look_command(process: Int, line: String) -> String {
+  with_arguments(processes.look, [int.to_string(process), line])
+}
+
 /// A script with quoted positional arguments.
 pub fn with_arguments(script: String, arguments: List(String)) -> String {
   "set -- " <> string.join(list.map(arguments, quote), " ") <> "\n" <> script

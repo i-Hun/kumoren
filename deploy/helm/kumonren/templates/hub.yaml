@@ -181,7 +181,7 @@ spec:
             - {name: KUMONREN_AUDIT_URL, value: {{ .url | quote }}}
             {{- end }}
             {{- end }}
-            {{- range list "KUMONREN_CLAIM_SECONDS" "KUMONREN_MODEL_IMAGE_TOKENS" "KUMONREN_REASONING_EFFORT" "KUMONREN_PROMPT_CACHE" "KUMONREN_CACHED_INPUT_PRICE" "KUMONREN_CACHE_WRITE_PRICE" "KUMONREN_TURN_KEY_OTHER" "KUMONREN_SEND_URL" "KUMONREN_APPROVAL_SECONDS" "KUMONREN_MATTERMOST_URL" "KUMONREN_MATTERMOST_TOKEN" "KUMONREN_SLACK_APP_TOKEN" "KUMONREN_SLACK_BOT_TOKEN" "KUMONREN_TELEGRAM_TOKEN" "KUMONREN_DISCORD_TOKEN" "KUMONREN_TEAMS_APP_ID" "KUMONREN_TEAMS_APP_PASSWORD" "KUMONREN_TEAMS_TENANT_ID" "KUMONREN_WHATSAPP_TOKEN" "KUMONREN_WHATSAPP_PHONE_ID" "KUMONREN_WHATSAPP_APP_SECRET" "KUMONREN_WHATSAPP_VERIFY_TOKEN" "KUMONREN_WHATSAPP_TEMPLATE" "KUMONREN_WEBHOOK_HOSTS" "KUMONREN_WEBHOOK_SECRET" "KUMONREN_S3_OLD_URL" "KUMONREN_S3_OLD_REGION" "KUMONREN_S3_OLD_BUCKET" "KUMONREN_S3_OLD_ACCESS_KEY" "KUMONREN_S3_OLD_SECRET_KEY" "KUMONREN_TRANSCRIPTION_URL" "KUMONREN_TRANSCRIPTION_KEY" "KUMONREN_TRANSCRIPTION_MODEL" "KUMONREN_TRANSCRIPTION_PRICE" }}
+            {{- range list "KUMONREN_CLAIM_SECONDS" "KUMONREN_MODEL_IMAGE_TOKENS" "KUMONREN_REASONING_EFFORT" "KUMONREN_PROMPT_CACHE" "KUMONREN_CACHED_INPUT_PRICE" "KUMONREN_CACHE_WRITE_PRICE" "KUMONREN_TURN_KEY_OTHER" "KUMONREN_SEND_URL" "KUMONREN_APPROVAL_SECONDS" "KUMONREN_MATTERMOST_URL" "KUMONREN_MATTERMOST_TOKEN" "KUMONREN_SLACK_APP_TOKEN" "KUMONREN_SLACK_BOT_TOKEN" "KUMONREN_TELEGRAM_TOKEN" "KUMONREN_DISCORD_TOKEN" "KUMONREN_TEAMS_APP_ID" "KUMONREN_TEAMS_APP_PASSWORD" "KUMONREN_TEAMS_TENANT_ID" "KUMONREN_WHATSAPP_TOKEN" "KUMONREN_WHATSAPP_PHONE_ID" "KUMONREN_WHATSAPP_APP_SECRET" "KUMONREN_WHATSAPP_VERIFY_TOKEN" "KUMONREN_WHATSAPP_TEMPLATE" "KUMONREN_WEBHOOK_HOSTS" "KUMONREN_WEBHOOK_SECRET" "KUMONREN_S3_OLD_URL" "KUMONREN_S3_OLD_REGION" "KUMONREN_S3_OLD_BUCKET" "KUMONREN_S3_OLD_ACCESS_KEY" "KUMONREN_S3_OLD_SECRET_KEY" "KUMONREN_TRANSCRIPTION_URL" "KUMONREN_TRANSCRIPTION_KEY" "KUMONREN_TRANSCRIPTION_MODEL" "KUMONREN_TRANSCRIPTION_PRICE" "KUMONREN_SPEECH_URL" "KUMONREN_SPEECH_KEY" "KUMONREN_SPEECH_MODEL" "KUMONREN_SPEECH_VOICE" "KUMONREN_SPEECH_PRICE" "KUMONREN_IMAGE_GENERATION_URL" "KUMONREN_IMAGE_GENERATION_KEY" "KUMONREN_IMAGE_GENERATION_MODEL" "KUMONREN_IMAGE_GENERATION_PRICE" }}
             - name: {{ . }}
               valueFrom:
                 secretKeyRef: {name: {{ $.Values.secret | quote }}, key: {{ . }}, optional: true}
@@ -218,6 +218,10 @@ spec:
             {{- with .Values.mcp.airflow }}
             - {name: KUMONREN_AIRFLOW, value: {{ toJson . | quote }}}
             {{- end }}
+            {{- if (.Values.mcp.vault).address }}
+            - {name: KUMONREN_VAULT_ADDR, value: {{ .Values.mcp.vault.address | quote }}}
+            - {name: KUMONREN_VAULT_TOKEN_FILE, value: /vault/token}
+            {{- end }}
             {{- end }}
           {{- if or .Values.hub.reportsConfigMap .Values.hub.extraCertificates (.Values.mcp).enabled }}
           volumeMounts:
@@ -233,6 +237,9 @@ spec:
             {{- if (.Values.mcp).enabled }}
             - {name: mcp-hub-certificates, mountPath: /certificates, readOnly: true}
             - {name: mcp-gateway-config, mountPath: /gateway}
+            {{- if (.Values.mcp.vault).address }}
+            - {name: vault-token, mountPath: /vault, readOnly: true}
+            {{- end }}
             {{- end }}
           {{- end }}
           ports:
@@ -286,6 +293,11 @@ spec:
         - {name: mcp-hub-certificates, emptyDir: {medium: Memory}}
         - {name: mcp-gateway-certificates, emptyDir: {medium: Memory}}
         - {name: mcp-gateway-config, emptyDir: {}}
+        {{- if (.Values.mcp.vault).address }}
+        - name: vault-token
+          secret:
+            secretName: {{ required "mcp.vault.tokenSecret names the Secret with the token" .Values.mcp.vault.tokenSecret | quote }}
+        {{- end }}
         {{- end }}
       {{- end }}
 ---

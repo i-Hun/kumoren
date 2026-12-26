@@ -10,9 +10,11 @@ import agent_loop/run_turn/domain as turn
 import agent_loop/run_turn/handler as turn_handler
 import agent_loop/run_turn/processes
 import agent_loop/sandbox_tools/catalog
+import agent_loop/sandbox_tools/commands
 import agent_loop/sandbox_tools/files
 import agent_loop/sandbox_tools/handler as sandbox_handler
 import agent_loop/sandbox_tools/ports as sandbox
+import agent_loop/sandbox_tools/processes as background
 import agent_loop/sandbox_tools/view_image
 import agent_loop/tools
 import agent_loop/wire
@@ -436,6 +438,18 @@ pub const sandbox_tools = sandbox_handler.tools
 
 /// Whether the call asks to start a background process.
 pub const starts_process = sandbox_handler.starts_process
+
+/// Inspect a background process without consuming output for the process tool.
+pub const look_command = commands.look_command
+
+/// Whether the line matched, the state and the latest output.
+pub const parse_look = background.parse_look
+
+pub type LookError =
+  background.LookError
+
+/// Exit code when the process directory no longer exists.
+pub const no_process = background.no_process
 
 /// `run` runs the text of a command in the sandbox for so many seconds.
 pub fn run_sandbox_tool(

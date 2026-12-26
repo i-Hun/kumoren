@@ -19,6 +19,23 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const count = (to: number) => Array.from({ length: to }, (_, index) => index + 1).join(' ')
 
+const report = `The report is below.
+
+| Store | Orders |
+|:--|--:|
+| Samara | 702 |
+
+\`\`\`sql
+select count(*) from orders
+\`\`\`
+
+- one
+- two
+
+See [the source](https://example.com/source).
+
+${'Checking the figures once more. '.repeat(8)}Done.`
+
 const choice = {
   question: 'Which month?',
   options: ['November', 'December'],
@@ -37,6 +54,7 @@ function script(messages: Message[]): (string | Call)[] {
   if (asked.includes('markup')) {
     return ['<img src=x onerror="document.title=1"><b>bold</b> <script>document.title=2</script>']
   }
+  if (asked.includes('formatted report')) return [report]
   if (asked.includes('blank answer')) return [' \n']
   if (asked.includes('slowly')) return [`Counting ${count(40)} and done.`]
   if (asked.includes('endless')) return [`Counting ${count(300)}`]

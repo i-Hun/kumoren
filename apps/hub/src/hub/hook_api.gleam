@@ -9,7 +9,7 @@ import gleam/time/timestamp
 import hub/context.{type Context}
 import hub/key_answers
 import hub/reply
-import triggers
+import trigger_events
 import wisp.{type Request, type Response}
 
 /// Bytes of an event.
@@ -24,10 +24,10 @@ pub fn receive(
     None -> reply.problem("events_off", 404)
     Some(master) -> {
       use body <- wisp.require_bit_array_body(request)
-      let event = triggers.incoming(trigger_id, request.headers, body)
+      let event = trigger_events.incoming(trigger_id, request.headers, body)
       let #(now, _) =
         timestamp.system_time() |> timestamp.to_unix_seconds_and_nanoseconds
-      triggers.receive(context.db, master:, event:, now:)
+      trigger_events.receive(context.db, master:, event:, now:)
       |> result.map(fn(received) {
         reply.ok([#("run", json.string(word(received)))], 202)
       })
@@ -37,19 +37,21 @@ pub fn receive(
   }
 }
 
-fn word(received: triggers.Received) -> String {
+fn word(received: trigger_events.Received) -> String {
   case received {
-    triggers.Accepted -> "accepted"
-    triggers.Repeated -> "repeated"
+    trigger_events.Accepted -> "accepted"
+    trigger_events.Repeated -> "repeated"
+    trigger_events.Ignored -> "ignored"
   }
 }
 
-fn refused(reason: triggers.NotReceived) -> Response {
+fn refused(reason: trigger_events.NotReceived) -> Response {
   case reason {
-    triggers.Unauthorized -> reply.problem("unauthorized", 401)
-    triggers.TriggerPaused -> reply.problem("trigger_paused", 409)
-    triggers.NotText -> reply.problem("not_text", 422)
-    triggers.Busy -> reply.problem("too_many_waiting", 429)
-    triggers.NotTaken(failure) -> key_answers.not_stored(failure)
+    trigger_events.Unauthorized -> reply.problem("unauthorized", 401)
+    trigger_events.TriggerPaused -> reply.problem("trigger_paused", 409)
+    trigger_events.NotText -> reply.problem("not_text", 422)
+    trigger_events.NotJson -> reply.problem("not_json", 422)
+    trigger_events.Busy -> reply.problem("too_many_waiting", 429)
+    trigger_events.NotTaken(failure) -> key_answers.not_stored(failure)
   }
 }

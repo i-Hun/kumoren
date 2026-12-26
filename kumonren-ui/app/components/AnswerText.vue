@@ -3,16 +3,12 @@ import { readAnswer } from '~/utils/answer'
 
 const { answer } = defineProps<{ answer: string }>()
 
-// A model wrote it: every part is shown as text and never as HTML.
+// A model wrote it: no part is ever HTML.
 const shown = computed(() => readAnswer(answer))
 </script>
 
 <template>
-  <p
-    v-if="shown.kind === 'text'"
-    class="max-w-prose wrap-anywhere whitespace-pre-wrap"
-    v-text="shown.text"
-  />
+  <MarkdownText v-if="shown.kind === 'text'" :text="shown.text" />
   <pre v-else-if="shown.kind === 'other'" class="text-sm wrap-anywhere whitespace-pre-wrap">{{
     shown.raw
   }}</pre>

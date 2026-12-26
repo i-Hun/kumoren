@@ -94,8 +94,8 @@ pub fn the_policy_allows_the_inline_scripts_of_the_index_by_hash_test() -> Nil {
     <> hash(config_script)
     <> " "
     <> hash(module_script)
-    <> "; style-src 'self'; img-src 'self' data:; font-src 'self'; "
-    <> "connect-src 'self'; base-uri 'none'; form-action 'self'; "
+    <> "; style-src 'self'; img-src 'self' data:; media-src blob:; "
+    <> "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
     <> "frame-ancestors 'none'"
 }
 

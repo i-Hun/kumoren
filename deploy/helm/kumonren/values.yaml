@@ -74,6 +74,16 @@
 #     none: dictation. The OpenAI-compatible base URL of a server that writes down
 #     recordings, its key, its model and the price of a minute in microdollars
 #     (docs/adr/0090-dictation.md)
+#   KUMONREN_SPEECH_URL, KUMONREN_SPEECH_KEY, KUMONREN_SPEECH_MODEL,
+#     KUMONREN_SPEECH_VOICE, KUMONREN_SPEECH_PRICE   optional, all or none:
+#     spoken answers. The OpenAI-compatible base URL, its key, its model, its
+#     voice and the price of a million characters in microdollars
+#     (docs/adr/0110-voice-messages-and-spoken-answers.md)
+#   KUMONREN_IMAGE_GENERATION_URL, KUMONREN_IMAGE_GENERATION_KEY,
+#     KUMONREN_IMAGE_GENERATION_MODEL, KUMONREN_IMAGE_GENERATION_PRICE   optional,
+#     all or none: the tool that makes images. The OpenAI-compatible base URL, its
+#     key, its model and the price of an image in microdollars
+#     (docs/adr/0109-images-that-an-agent-makes.md)
 #   KUMONREN_MATTERMOST_URL, KUMONREN_MATTERMOST_TOKEN   optional, both or none:
 #     the https address of the company's Mattermost and the token of its bot
 #     (docs/adr/0055-mattermost-direct-messages.md)
@@ -121,6 +131,7 @@
 #     at <publicUrl>/scim/v2. KUMONREN_SCIM_GROUPS and KUMONREN_SCIM_CLAIM go
 #     beside it: docs/adr/0091-company-directory.md
 #   LAUNCHER_TOKEN   only with launcher.enabled: one more such random value
+#   SEARXNG_SECRET   only with webSearch.enabled: one more such random value
 #   KUMONREN_MCP_SECRET, KUMONREN_MCP_SESSION_KEY   only with mcp.enabled: two more
 #     such random values, the second of 64 hexadecimal digits. The first encrypts
 #     the keys of MCP servers: without it they cannot be read again
@@ -149,6 +160,11 @@ images:
   # the image of OpenShell, Apache-2.0: github.com/ai-openshell/openshell.
   mcpGateway: ghcr.io/agentgateway/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
   mcpCertificates: quay.io/ai-openshell/gateway:0.1.11@sha256:bd9d96fe8c9dd178028e74a99f9212fc00098123bae238a25d340ad9426b646e
+  # With webSearch.enabled. Someone else's services: an MCP server, MIT:
+  # github.com/ihor-sokoliuk/mcp-searxng, and the search engine behind it,
+  # AGPL-3.0 and unchanged: github.com/searxng/searxng.
+  webSearch: isokoliuk/mcp-searxng:2.15.0@sha256:9f56c367369f23de8261293f6443c1b1cd00f62d6c7254ba8a3d3dc4cc82d815
+  searxng: searxng/searxng:2026.12.23-83df62b08@sha256:12a3ae4fb007c08a874606c05d9ba6d1a54e071c7dd1774c7929b3a4e53c8464
   # With modelGateway.enabled: the same gateway as above, and the service that
   # holds the keys of providers, MIT without its enterprise directory:
   # github.com/BerriAI/litellm.
@@ -307,9 +323,36 @@ mcp:
   #     publicUrl: https://airflow.example  where people open it
   #     loginPath: /auth/login/keycloak     where a sign-in begins
   airflow: []
+  # Keys of servers that stay in HashiCorp Vault or OpenBao
+  # (docs/adr/0114-keys-from-a-secret-store.md). `address` is https. `tokenSecret`
+  # names a Secret with the key `token`, the token of the hub; whatever renews it
+  # changes the Secret, and the hub reads it again.
+  vault:
+    address: ""
+    tokenSecret: ""
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
+
+# Web search and page reading for agents (docs/guide/web-search.md), with
+# mcp.enabled and one more random value in the Secret: SEARXNG_SECRET. SearXNG
+# asks the search engines; nothing of this needs a key or money. Whoever chooses
+# Exa publishes its text instead and needs none of these pods.
+webSearch:
+  enabled: false
+  # Only these search engines of SearXNG, such as [duckduckgo, wikipedia].
+  # Empty: its usual ones.
+  engines: []
+  # Only these hosts for pages and search engines, such as ["*.example.org"].
+  # Empty: every public one.
+  hosts: []
+  resources:
+    server:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 1Gi}
+    searxng:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
 
 # The proxy of the sandboxes. It runs with launcher.enabled.
 egress:

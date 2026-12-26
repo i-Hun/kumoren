@@ -4,7 +4,7 @@
 #
 # ## Development install
 #
-# Use both charts at 0.2.0 (appVersion 0.1.0) and images from the same Git commit. From the repository root, with `repo` set to a writable registry path:
+# Use both charts and images from the same Git commit. From the repository root, with `repo` set to a writable registry path:
 #
 # set -euo pipefail
 # rev=$(git rev-parse HEAD)

@@ -35,6 +35,27 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: egress
 {{- end }}
 
+{{- /* The labels of a component: (list . "web-search"). */ -}}
+{{- define "kumonren.component" -}}
+app.kubernetes.io/name: kumonren
+app.kubernetes.io/instance: {{ (index . 0).Release.Name }}
+app.kubernetes.io/component: {{ index . 1 }}
+{{- end }}
+
+{{- /* What a proxy to the outside must never reach, in a NetworkPolicy. */ -}}
+{{- define "kumonren.privateRanges" -}}
+- 0.0.0.0/8
+- 10.0.0.0/8
+- 100.64.0.0/10
+- 127.0.0.0/8
+- 169.254.0.0/16
+- 172.16.0.0/12
+- 192.0.0.0/24
+- 192.168.0.0/16
+- 198.18.0.0/15
+- 224.0.0.0/3
+{{- end }}
+
 {{- /* No process of ours runs as root. Whether a pod gets a token of the
 Kubernetes API is said next to this include: only the launcher needs one. */ -}}
 {{- define "kumonren.pod" -}}

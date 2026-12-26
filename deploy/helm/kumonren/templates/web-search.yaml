@@ -1,0 +1,395 @@
+{{- if .Values.webSearch.enabled }}
+{{- if not (.Values.mcp).enabled }}
+{{- fail "webSearch.enabled needs mcp.enabled: agents search through an MCP server" }}
+{{- end }}
+{{- range .Values.webSearch.hosts }}
+{{- if not (regexMatch "^([*][.])?([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z0-9-]*[a-z][a-z0-9-]*$" .) }}
+{{- fail (printf "webSearch.hosts: %q is not the name of a host" .) }}
+{{- end }}
+{{- end }}
+{{- /* The three services of deploy/compose/web (ADR-0061): an MCP server, the
+search engine behind it and the proxy, their only way out. */}}
+{{- $release := .Release.Name }}
+{{- $proxy := printf "http://%s-web-egress:4750" $release }}
+# What an operator publishes as the server `web`, in the pod of the hub:
+#   server publish local company web /dev/stdin < server.json
+# exa.json is the other choice.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $release }}-web-search
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-search
+data:
+  server.json: |
+    {{- .Files.Get "files/web-server.json" | replace "//web-search:" (printf "//%s-web-search:" $release) | nindent 4 }}
+  exa.json: |
+    {{- .Files.Get "files/web-exa.json" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $release }}-searxng
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: searxng
+data:
+  # What differs from the settings of SearXNG, as deploy/compose/web/searxng.yml.
+  settings.yml: |
+    use_default_settings:
+      engines:
+        # It opens the address in a query, so a query could reach any host.
+        remove: [tineye]
+        {{- with .Values.webSearch.engines }}
+        keep_only: {{ toJson . }}
+        {{- end }}
+    search:
+      autocomplete: ""
+      # Only web-search asks here, nobody opens it in a browser.
+      formats: [json]
+    outgoing:
+      request_timeout: 5.0
+      proxies:
+        "all://": [{{ $proxy | quote }}]
+---
+# Smokescreen refuses every address that is not public, whatever the list of
+# hosts says.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $release }}-web-egress
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-egress
+data:
+  config.yaml: |
+    port: 4750
+    network: ip4
+    acl_file: /config/hosts.yaml
+    # The two have no certificates: both fall under the default rule.
+    allow_missing_role: true
+  hosts.yaml: |
+    version: v1
+    services: []
+    default:
+      project: web
+      {{- if .Values.webSearch.hosts }}
+      action: enforce
+      allowed_domains: {{ toJson .Values.webSearch.hosts }}
+      {{- else }}
+      action: open
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $release }}-web-search
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-search
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "web-search") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kumonren.component" (list . "web-search") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "kumonren.pod" . | nindent 6 }}
+      containers:
+        # Someone else's service, MIT: github.com/ihor-sokoliuk/mcp-searxng.
+        - name: web-search
+          image: {{ .Values.images.webSearch | quote }}
+          {{- include "kumonren.container" . | nindent 10 }}
+          env:
+            - {name: SEARXNG_URL, value: "http://{{ $release }}-searxng:8080"}
+            - {name: URL_READER_HTTP_PROXY, value: {{ $proxy | quote }}}
+            - {name: URL_READER_HTTPS_PROXY, value: {{ $proxy | quote }}}
+            - {name: MCP_HTTP_HOST, value: "0.0.0.0"}
+            - {name: MCP_HTTP_PORT, value: "3000"}
+            # Text would hold the words of the model again, addresses among them,
+            # and then the hub would take these for addresses that the server showed.
+            - {name: SEARXNG_DEFAULT_RESPONSE_FORMAT, value: json}
+            - {name: SEARXNG_MAX_RESULTS, value: "10"}
+            - {name: SEARXNG_MAX_RESULT_CHARS, value: "500"}
+            - {name: URL_READ_MAX_CHARS, value: "10000"}
+            - {name: URL_READ_MAX_CONTENT_LENGTH_BYTES, value: "5242880"}
+            - {name: FETCH_TIMEOUT_MS, value: "20000"}
+            - {name: SEARCH_CACHE_TTL_MS, value: "600000"}
+            - {name: CACHE_TTL_MS, value: "600000"}
+            # The calls of all sessions come from one address, that of the gateway.
+            - {name: MCP_RATE_INIT_MAX, value: "600"}
+            - {name: MCP_TOOL_RATE_MAX, value: "600"}
+            - {name: MCP_HTTP_STATELESS_MAX_IN_FLIGHT_PER_IP, value: "16"}
+          ports:
+            - {name: mcp, containerPort: 3000}
+          readinessProbe:
+            httpGet: {path: /health, port: mcp}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: mcp}
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.webSearch.resources.server | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $release }}-searxng
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: searxng
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "searxng") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kumonren.component" (list . "searxng") | nindent 8 }}
+      annotations:
+        # It reads its settings only at its start.
+        kumonren.dev/settings: {{ printf "%s %s" $proxy (toJson .Values.webSearch.engines) | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "kumonren.pod" . | nindent 6 }}
+      containers:
+        # Someone else's service, not changed by us, AGPL-3.0: github.com/searxng/searxng.
+        - name: searxng
+          image: {{ .Values.images.searxng | quote }}
+          {{- include "kumonren.container" . | nindent 10 }}
+            runAsUser: 977
+            runAsGroup: 977
+          env:
+            - name: SEARXNG_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.secret | quote }}, key: SEARXNG_SECRET}
+            - {name: GRANIAN_HOST, value: "0.0.0.0"}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.webSearch.resources.searxng | nindent 12 }}
+          volumeMounts:
+            - {name: settings, mountPath: /etc/searxng/settings.yml, subPath: settings.yml, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: cache, mountPath: /var/cache/searxng}
+      volumes:
+        - name: settings
+          configMap: {name: {{ $release }}-searxng}
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $release }}-web-egress
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-egress
+spec:
+  replicas: 1
+  # A host that was taken off the list must not stay open in an old pod.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "web-egress") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kumonren.component" (list . "web-egress") | nindent 8 }}
+      annotations:
+        # The proxy reads the list only at its start.
+        kumonren.dev/hosts: {{ toJson .Values.webSearch.hosts | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 5
+      {{- include "kumonren.pod" . | nindent 6 }}
+      containers:
+        # Someone else's service, MIT: github.com/stripe/smokescreen.
+        - name: web-egress
+          image: {{ .Values.images.egress | quote }}
+          {{- include "kumonren.container" . | nindent 10 }}
+          args: [--config-file, /config/config.yaml]
+          ports:
+            - {name: proxy, containerPort: 4750}
+          readinessProbe:
+            tcpSocket: {port: proxy}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: proxy}
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.egress.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ $release }}-web-egress}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $release }}-web-search
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-search
+spec:
+  selector:
+    {{- include "kumonren.component" (list . "web-search") | nindent 4 }}
+  ports:
+    - {name: mcp, port: 3000, targetPort: mcp}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $release }}-searxng
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: searxng
+spec:
+  selector:
+    {{- include "kumonren.component" (list . "searxng") | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $release }}-web-egress
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-egress
+spec:
+  selector:
+    {{- include "kumonren.component" (list . "web-egress") | nindent 4 }}
+  ports:
+    - {name: proxy, port: 4750, targetPort: proxy}
+---
+# The server takes calls of the hub's gateway only, and leaves only to the
+# search engine and the proxy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $release }}-web-search
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-search
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "web-search") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.hub" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 3000}
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "searxng") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8080}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "web-egress") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4750}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $release }}-searxng
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: searxng
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "searxng") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "web-search") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "web-egress") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4750}
+---
+# The only way out. Kubernetes keeps it from private addresses too, should
+# Smokescreen ever let one through.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $release }}-web-egress
+  labels:
+    {{- include "kumonren.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-egress
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kumonren.component" (list . "web-egress") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "web-search") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "kumonren.component" (list . "searxng") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4750}
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- include "kumonren.privateRanges" . | nindent 14 }}
+      # Pages and search engines, nothing else.
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 443}
+{{- end }}

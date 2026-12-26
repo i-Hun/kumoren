@@ -237,6 +237,31 @@ pub fn tools_of_servers_go_to_the_hub_as_the_model_wrote_them_test() -> Nil {
   process.kill(hub.pid)
 }
 
+pub fn wake_is_recorded_and_sent_to_the_hub_without_waiting_test() -> Nil {
+  let arguments = "{\"process\":7}"
+  let hub =
+    fake_hub.start(fn(action, call: Call) {
+      case action, call.key {
+        "model-calls", "model-1" -> call_reply("wake", arguments)
+        "model-calls", _ -> reply("finished", [])
+        "send", _ -> Ok(#(200, "{\"state\":\"done\",\"content\":\"set\"}"))
+        "finish", _ | "fail", _ -> Ok(#(200, "{}"))
+        _, _ -> fake_hub.no_reply
+      }
+    })
+  let turn = hub_client.Turn(..claimed, tools: ["wake"], reports: [])
+  let _ = fake_hub.run(hub.send, turn)
+  let assert [sent] = asked(hub, "send")
+  assert string.contains(sent.body, "\"tool\":\"wake\"")
+  assert string.contains(sent.body, json.to_string(json.string(arguments)))
+  assert marks(hub, "started") == 1
+  assert asked(hub, "wait") == []
+  let assert [request, ..] = asked(hub, "model-calls")
+  assert string.contains(request.body, "24 hours")
+  assert string.contains(request.body, "\\\"required\\\":[\\\"process\\\"]")
+  process.kill(hub.pid)
+}
+
 pub fn a_tool_that_the_turn_does_not_have_stays_here_test() -> Nil {
   let hub = hub(fn() { waiting }, released)
   let turn = hub_client.Turn(..claimed, tools: ["atlas.read"])

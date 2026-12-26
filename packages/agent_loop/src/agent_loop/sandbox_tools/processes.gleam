@@ -2,6 +2,8 @@
 //// the sandbox with a directory under `.kumonren/jobs`, so it outlives the
 //// command that started it, on every driver, until the sandbox stops.
 
+import gleam/int
+import gleam/result
 import gleam/string
 
 /// Most processes that may run at once.
@@ -150,6 +152,59 @@ const find =
   "dir=\"$root/$1\"
 [ -d \"$dir\" ] || exit 91
 "
+
+/// Arguments: the number and a literal line to look for. Unlike `show`, this
+/// leaves the next reading of the process tool alone.
+pub const look = library <> find <> "exec 9>\"$dir/lock\" || exit 1
+flock 9 || exit 1
+state=\"$(status \"$dir\")\"
+files=(\"$dir/out\")
+[ ! -f \"$dir/prev\" ] || files=(\"$dir/prev\" \"$dir/out\")
+marker=-
+if [ -n \"$2\" ]; then
+  cat \"${files[@]}\" | LC_ALL=C grep -aF -- \"$2\" >/dev/null
+  case \"${PIPESTATUS[*]}\" in
+    '0 0') marker=matched ;;
+    '0 1') ;;
+    *) exit 1 ;;
+  esac
+fi
+printf '%s\\n%s\\n' \"$marker\" \"$state\"
+set -o pipefail
+cat \"${files[@]}\" | tail -c 4000"
+
+pub type LookError {
+  InvalidLook
+}
+
+pub fn parse_look(
+  output: String,
+) -> Result(#(Bool, String, String), LookError) {
+  let split = fn(text) {
+    string.split_once(text, "\n") |> result.replace_error(InvalidLook)
+  }
+  use #(marker, rest) <- result.try(split(output))
+  use #(state, text) <- result.try(split(rest))
+  case marker, valid_state(state) {
+    "matched", True -> Ok(#(True, state, text))
+    "-", True -> Ok(#(False, state, text))
+    _, _ -> Error(InvalidLook)
+  }
+}
+
+/// A command can write to its own exit file. Accept only what `status` would
+/// print for a real shell exit code.
+fn valid_state(state: String) -> Bool {
+  case state {
+    "running" | "stopped" | "killed" | "lost: the sandbox restarted" -> True
+    "ended with exit code " <> code ->
+      case int.parse(code) {
+        Ok(n) if n >= 0 && n <= 255 -> int.to_string(n) == code
+        _ -> False
+      }
+    _ -> False
+  }
+}
 
 /// Arguments: the number, the bytes to show and the seconds to wait.
 const await =

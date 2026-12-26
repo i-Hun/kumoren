@@ -11,7 +11,9 @@ import gleam/option
 import gleam/string
 import hub/action_log_support
 import hub/context.{Context, McpTools}
-import hub/mcp/tools_support.{Breaks, Down, Fails, Pretends, Says, Works}
+import hub/mcp/tools_support.{
+  Breaks, Down, Fails, Pretends, Refuses, Says, Works,
+}
 import hub/send_record
 import hub/send_support
 import hub/support
@@ -133,6 +135,24 @@ pub fn a_lost_answer_is_not_asked_for_again_test() -> Nil {
   assert state(tools_support.call(hub, turn, "c1", "find", "{}")) == "unknown"
   assert state(tools_support.call(hub, turn, "c1", "find", "{}")) == "unknown"
   assert tools_support.sends(hub) == 1
+}
+
+/// Such as Exa behind a firewall that does not like the address of this host.
+pub fn a_server_that_refuses_the_call_is_told_to_the_model_test() -> Nil {
+  use hub <- tools_support.hub(Refuses(403))
+  let #(_, turn) = send_support.claimed(hub.context)
+  let reply = tools_support.call(hub, turn, "c1", "find", "{}")
+  assert state(reply) == "done"
+  assert string.starts_with(
+    send_support.content(reply),
+    "not done: the answer was HTTP 403",
+  )
+  assert tools_support.call(hub, turn, "c1", "find", "{}") == reply
+  assert tools_support.sends(hub) == 1
+  let #(_, turn) = tools_support.allowed(hub, "c2", "{}")
+  let reply = tools_support.call(hub, turn, "c2", "drop", "{}")
+  assert state(reply) == "done"
+  assert string.contains(send_support.content(reply), "HTTP 403")
 }
 
 pub fn a_yes_gives_one_send_through_the_gateway_test() -> Nil {

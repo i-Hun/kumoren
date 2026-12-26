@@ -13,6 +13,7 @@ import hub/agent_support
 import hub/context.{type Context, Context}
 import hub/mcp/tools_api
 import hub/mcp/tools_support.{Works}
+import hub/media
 import hub/send
 import hub/send_support
 import hub/skill_support
@@ -20,6 +21,7 @@ import hub/split_task
 import hub/support.{type Turn}
 import hub/written_agent
 import identity
+import model_media
 import sessions
 import skill_hub
 
@@ -152,8 +154,21 @@ pub fn an_agent_that_names_the_tools_of_the_hub_has_them_test() -> Nil {
 /// Whoever adds a tool to the hub decides whether an agent can name it.
 pub fn an_agent_can_name_every_tool_of_the_hub_test() -> Nil {
   use hub <- tools_support.hub(Works)
+  // Every tool that the operator can set up is set up here.
+  let assert Ok(drawer) =
+    model_media.drawer(
+      model: "painter",
+      price_version: "test-1",
+      image_price: 1,
+      send: fn(_) { Ok(<<>>) },
+    )
+  let installed =
+    Context(
+      ..hub.context,
+      media: media.Media(..hub.context.media, drawer: Some(drawer)),
+    )
   let others =
-    list.filter(send.granted(hub.context, []), fn(tool) {
+    list.filter(send.granted(installed, []), fn(tool) {
       !tools_api.is_ours(tool)
     })
   // A claim grants these two by the conversation, not by the installation.

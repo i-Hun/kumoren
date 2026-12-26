@@ -30,7 +30,11 @@ fn find(
         "signed" -> domain.Signed(row.check_header)
         _ -> domain.Token(row.check_header)
       }
-      Some(Hook(check:, salt:, paused: row.paused, waiting: row.waiting))
+      let only = case row.only_field {
+        "" -> None
+        field -> Some(domain.Only(field:, values: row.only_values))
+      }
+      Some(Hook(check:, only:, salt:, paused: row.paused, waiting: row.waiting))
     }
     _ -> None
   }

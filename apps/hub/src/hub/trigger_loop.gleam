@@ -42,7 +42,7 @@ const message_limit = 32_000
 pub const gives_up_after_seconds = 21_600
 
 /// What becomes of a run that was not sent now.
-type Stays {
+pub type Stays {
   /// Looked at again, until it is too late.
   Later
   Never(code: String)
@@ -215,11 +215,20 @@ fn message(waiting: Waiting) -> String {
         <> script
         <> "\n\n(Started by the trigger \""
         <> waiting.name
-        <> "\" on an event of another program. "
-        <> history.outside_data_opening
-        <> "\n\n"
-      head <> clip(event, message_limit - string.length(head))
+        <> "\" on an event of another program."
+      with_data(head, event)
     }
+  }
+}
+
+/// Both a trigger event and a background command can bring outside data.
+pub fn with_data(opening: String, data: String) -> String {
+  let head = opening <> " " <> history.outside_data_opening <> "\n\n"
+  case
+    string.code_unit_size(head) + string.code_unit_size(data) <= message_limit
+  {
+    True -> head <> data
+    False -> head <> clip(data, message_limit - string.length(head))
   }
 }
 
@@ -231,7 +240,7 @@ fn clip(text: String, limit: Int) -> String {
   |> string.from_utf_codepoints
 }
 
-fn may_start(context: Context, person_id: String) -> Result(Nil, Stays) {
+pub fn may_start(context: Context, person_id: String) -> Result(Nil, Stays) {
   case context.may_start(person_id) {
     Ok(people.MayStart) -> Ok(Nil)
     Ok(people.AskAgain) | Ok(people.NoAnswer(..)) -> Error(Later)

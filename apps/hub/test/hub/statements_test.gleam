@@ -64,7 +64,8 @@ pub fn a_request_of_an_engine_costs_no_more_statements_than_before_test() -> Nil
   // Each further event is one read and one write.
   assert cost("events", "e-2", events(["a", "b", "c"])) == 11
   // It also reads the model of the session and whose key pays for it (2).
-  assert cost("context", "c", [#("tools_bytes", json.int(10))]) == 11
+  // Two more reads for sizing: count replies and look for a previous done turn.
+  assert cost("context", "c", [#("tools_bytes", json.int(10))]) == 13
   // Eight parts of the reply are 40 of them.
   let shown = [
     #("show_text", json.bool(True)),

@@ -243,6 +243,33 @@ pub fn equal_claims_never_take_two_turns_test() -> Nil {
   assert claimed_events == 1
 }
 
+pub fn previous_turn_is_the_latest_earlier_answer_in_this_session_test() -> Nil {
+  use turns, messages, db <- support.with_turns
+  support.drain(turns, 1)
+  let done = fn(session_id, question) {
+    let id = support.claimed_turn(turns, messages, session_id, question)
+    assert sessions.complete_turn(turns, id, 1, "answer", "")
+      == Ok(sessions.Completed)
+    id
+  }
+  let session_id = support.fresh("session")
+  let _ = done(support.fresh("other"), "another session")
+  let failed = support.claimed_turn(turns, messages, session_id, "failed")
+  assert sessions.fail_turn(turns, failed, 1, "engine_crashed")
+    == Ok(sessions.TurnFailed)
+  let first = done(session_id, "first answer")
+  let second = done(session_id, "second answer")
+  let sequence = support.message(messages, session_id, "stopped")
+  let stopped = support.open_turn(turns, session_id, sequence)
+  assert sessions.stop_turn(turns, session_id, stopped)
+    == Ok(sessions.StoppedNow)
+  let target = done(session_id, "target")
+  let _ = done(session_id, "later")
+
+  assert sessions.previous_turn(db, first) == Ok(None)
+  assert sessions.previous_turn(db, target) == Ok(Some(second))
+}
+
 pub fn read_session_shows_the_states_test() -> Nil {
   use turns, messages, _ <- support.with_turns
   support.drain(turns, 1)

@@ -31,6 +31,19 @@ pub type WorkingCopy {
 /// The message that carries a summary. The prefix tells the model what it is.
 pub const summary_prefix = "Summary of the earlier work:\n"
 
+/// A session cut covers the opening, every correction and the checked answer
+/// of an exchange together.
+pub fn exchanges(past: List(#(Int, List(String), String))) -> List(Line) {
+  list.flat_map(past, fn(exchange) {
+    let #(sequence, asked, answer) = exchange
+    list.fold_right(
+      asked,
+      [Line(sequence, ModelReply(answer, "", []))],
+      fn(lines, text) { [Line(sequence, User(text)), ..lines] },
+    )
+  })
+}
+
 /// What the person wrote after the opening, in order.
 pub fn said(events: List(Recorded)) -> List(Line) {
   list.drop_while(events, is_opening)

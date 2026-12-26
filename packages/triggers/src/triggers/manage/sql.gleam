@@ -27,6 +27,8 @@ pub type ListTriggersRow {
     check_kind: String,
     check_header: String,
     script: String,
+    only_field: String,
+    only_values: List(String),
   )
 }
 
@@ -54,6 +56,8 @@ pub fn list_triggers(
     use check_kind <- decode.field(9, decode.string)
     use check_header <- decode.field(10, decode.string)
     use script <- decode.field(11, decode.string)
+    use only_field <- decode.field(12, decode.string)
+    use only_values <- decode.field(13, decode.list(decode.string))
     decode.success(ListTriggersRow(
       id:,
       team:,
@@ -67,6 +71,8 @@ pub fn list_triggers(
       check_kind:,
       check_header:,
       script:,
+      only_field:,
+      only_values:,
     ))
   }
 
@@ -84,7 +90,9 @@ select
   paused,
   coalesce(check_kind, '') as check_kind,
   coalesce(check_header, '') as check_header,
-  coalesce(script, '') as script
+  coalesce(script, '') as script,
+  coalesce(only_field, '') as only_field,
+  coalesce(only_values, '{}') as only_values
 from triggers.trigger
 where person_id = $1 and removed_at is null and ($2 = '' or id = $2)
 order by created_at desc, id;

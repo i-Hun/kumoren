@@ -30,7 +30,16 @@ pub fn rule(tool: mcp_hub.Tool) -> String {
       "\nTake `"
       <> argument
       <> "` as it is from the words of the person or from an answer of this server. Any other address is refused."
+      <> one_only(tool, argument)
     Some(_), True | None, _ -> ""
+  }
+}
+
+fn one_only(tool: mcp_hub.Tool, argument: String) -> String {
+  let kind = decode.at(["properties", argument, "type"], decode.string)
+  case json.parse(tool.input_schema, kind) {
+    Ok("array") -> " Give one address in a call: a list of one."
+    Ok(_) | Error(_) -> ""
   }
 }
 
@@ -46,7 +55,9 @@ pub fn checked(
     Some(argument) ->
       case address(call, tool) {
         None ->
-          send_reply.done("not opened: `" <> argument <> "` must be an address")
+          send_reply.done(
+            "not opened: `" <> argument <> "` must be one address",
+          )
         Some(address) -> {
           use <- known(context, call, tool.server, address)
           next(Some(address))
@@ -81,13 +92,27 @@ pub fn shown(
           wisp.log_error("mcp answer not kept: " <> string.inspect(refusal))
       }
     }
-    mcp_calls.Refused(_) | mcp_calls.Failed | mcp_calls.NoAnswer -> Nil
+    mcp_calls.Refused(_)
+    | mcp_calls.Failed
+    | mcp_calls.NoAnswer
+    | mcp_calls.Rejected(_) -> Nil
   }
 }
 
+/// The argument is the address, or a list with one. A longer list would give the
+/// model that many more choices within the limit of calls of a turn.
 fn address(call: Call, tool: mcp_hub.Tool) -> Option(String) {
   use argument <- option.then(tool.opens)
-  json.parse(call.arguments, decode.at([argument], decode.string))
+  let listed =
+    decode.list(decode.string)
+    |> decode.then(fn(addresses) {
+      case addresses {
+        [address] -> decode.success(address)
+        [] | [_, _, ..] -> decode.failure("", "one address")
+      }
+    })
+  let one = decode.one_of(decode.string, [listed])
+  json.parse(call.arguments, decode.at([argument], one))
   |> option.from_result
 }
 

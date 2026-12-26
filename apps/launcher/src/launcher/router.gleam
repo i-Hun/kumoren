@@ -21,6 +21,7 @@ pub type Context {
     remove: fn(String) -> Result(Nil, Refusal),
     state: fn(String) -> Result(State, Refusal),
     run: fn(String, String, Int, Allowance) -> Result(Output, Refusal),
+    look: fn(String, String, Int) -> Result(Output, Refusal),
     /// Whether whoever runs the sandboxes answers, for the probes.
     ready: fn() -> Result(Nil, Refusal),
     token: String,
@@ -30,8 +31,8 @@ pub type Context {
 
 const body_limit = 1_000_000
 
-/// Every route but `readyz` needs a token. Only the one of the hub may delete a
-/// sandbox.
+/// Every route but `readyz` needs a token. Only the hub may delete a sandbox
+/// or look at a background process outside a turn.
 pub fn handle(request: Request, context: Context) -> Response {
   use <- wisp.log_request(request)
   use <- wisp.rescue_crashes
@@ -69,7 +70,22 @@ pub fn handle(request: Request, context: Context) -> Response {
             fn(_) { context.stop(name) },
             done,
           )
-        Post, ["commands"] -> run(request, context, name, access)
+        Post, ["commands"] -> {
+          use command, seconds <- with_command(request)
+          let run = fn(allowed) { context.run(name, command, seconds, allowed) }
+          execute(context, access, operation.Command, run, output)
+        }
+        Post, ["looks"] ->
+          case access {
+            operation.Turn(..) -> problem("unauthorized", 401)
+            operation.Administrator -> {
+              use command, seconds <- with_command(request)
+              case context.look(name, command, seconds) {
+                Ok(value) -> output(value)
+                Error(refusal) -> refuse(refusal)
+              }
+            }
+          }
         _, [] -> wisp.method_not_allowed([Get, Put, Delete])
         _, _ -> wisp.not_found()
       }
@@ -141,11 +157,9 @@ fn state_name(state: State) -> String {
   }
 }
 
-fn run(
+fn with_command(
   request: Request,
-  context: Context,
-  name: String,
-  access: Access,
+  next: fn(String, Int) -> Response,
 ) -> Response {
   use body <- wisp.require_json(request)
   let decoder = {
@@ -155,17 +169,17 @@ fn run(
   }
   case decode.run(body, decoder) {
     Error(_) -> problem("invalid_body", 422)
-    Ok(#(command, seconds)) -> {
-      let driver = fn(allowed) { context.run(name, command, seconds, allowed) }
-      use output <- execute(context, access, operation.Command, driver)
-      answer(200, [
-        #("exit_code", json.int(output.exit_code)),
-        #("timed_out", json.bool(output.ending == sandbox.TimedOut)),
-        #("cut", json.bool(output.extent == sandbox.Cut)),
-        #("output", json.string(output.text)),
-      ])
-    }
+    Ok(#(command, seconds)) -> next(command, seconds)
   }
+}
+
+fn output(value: Output) -> Response {
+  answer(200, [
+    #("exit_code", json.int(value.exit_code)),
+    #("timed_out", json.bool(value.ending == sandbox.TimedOut)),
+    #("cut", json.bool(value.extent == sandbox.Cut)),
+    #("output", json.string(value.text)),
+  ])
 }
 
 fn refuse(refusal: Refusal) -> Response {

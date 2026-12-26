@@ -33,6 +33,9 @@ pub fn counted(context: Context, tally: Tally) -> Context {
       context.run(name, command, seconds, allowed)
       |> result.map_error(note("command"))
     },
+    look: fn(name, command, seconds) {
+      context.look(name, command, seconds) |> result.map_error(note("command"))
+    },
   )
 }
 

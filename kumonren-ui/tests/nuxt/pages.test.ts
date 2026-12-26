@@ -48,10 +48,10 @@ describe('what a model wrote', () => {
       expect(shown.text()).toBe(markup)
       expect(shown.find('img, b').exists()).toBe(false)
     }
-    // Spaces count: the text is shown with its own.
-    const props = { answer: JSON.stringify({ text: '  a\n  b' }) }
-    const spaced = await mountSuspended(AnswerText, { props })
-    expect(spaced.find('p').element.textContent).toBe('  a\n  b')
+    // A single newline stays a line break.
+    const props = { answer: JSON.stringify({ text: 'a\nb' }) }
+    const broken = await mountSuspended(AnswerText, { props })
+    expect(broken.findAll('p > br')).toHaveLength(1)
     const live = await mountSuspended(TurnView, { props: { turn: turn(), liveText: markup } })
     expect(live.text()).toContain(markup)
     expect(live.find('img, b').exists()).toBe(false)

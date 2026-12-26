@@ -12,6 +12,7 @@ import hub/support
 import hub/trigger_loop
 import people
 import sessions
+import trigger_events
 import triggers
 import wisp/simulate
 
@@ -186,7 +187,7 @@ pub fn an_event_of_a_program_becomes_a_message_test() -> Nil {
       "Alarm",
       "Find the cause.",
       None,
-      triggers.event(triggers.token("x-token")),
+      triggers.event(triggers.token("x-token"), None),
       None,
     )
   let assert Ok(id) =
@@ -198,7 +199,7 @@ pub fn an_event_of_a_program_becomes_a_message_test() -> Nil {
       |> simulate.string_body(text)
     support.send(context, request).0
   }
-  let token = triggers.secret(master, id)
+  let token = trigger_events.secret(master, id)
   assert send(context, "wrong", "disk full") == 401
   assert send(context, token, "disk full") == 202
   assert send(context, token, "disk full") == 202

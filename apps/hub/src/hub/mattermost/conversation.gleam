@@ -8,6 +8,7 @@ import hub/access
 import hub/access_record
 import hub/context.{type Context, type Mattermost}
 import hub/mattermost/log
+import hub/person_stop
 import mattermost
 import sessions
 
@@ -50,7 +51,7 @@ pub fn stop(
     })
   use _ <- result.map(
     list.try_each(running, fn(turn_id) {
-      let stopped = sessions.stop_turn(context.turns, session_id:, turn_id:)
+      let stopped = person_stop.stop_turn(context, session_id, turn_id)
       // `TurnFinished`: it ended meanwhile.
       case stopped == Error(sessions.TurnFinished) {
         True -> Ok(Nil)

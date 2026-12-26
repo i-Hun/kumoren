@@ -13,6 +13,7 @@ import hub/support
 import mattermost
 import people
 import sessions
+import trigger_wakes
 
 pub fn an_unlinked_account_is_refused_and_opens_no_turn_test() -> Nil {
   use hub <- mattermost_support.hub
@@ -252,6 +253,20 @@ pub fn a_result_is_not_delivered_after_unlink_or_relink_test() -> Nil {
   mattermost_support.pass(hub, relinked, [])
   assert mattermost_support.said(hub, unlinked) == []
   assert mattermost_support.said(hub, relinked) == []
+}
+
+pub fn a_stop_in_chat_cancels_the_wake_of_that_conversation_test() -> Nil {
+  use hub <- mattermost_support.hub
+  let person = mattermost_support.linked(hub)
+  let post = mattermost_support.post(person, support.fresh("question"))
+  mattermost_support.pass(hub, person, [post])
+  let session = mattermost_support.session(hub, person)
+  let id = support.fresh("wake")
+  let assert Ok(Nil) =
+    trigger_wakes.add(hub.db, id, person.id, session, person.id, 1, "")
+  mattermost_support.pass(hub, person, [mattermost_support.post(person, "stop")])
+  assert support.states(hub.context, session) == [sessions.Stopped]
+  assert trigger_wakes.fire(hub.db, id, "late") == Ok(None)
 }
 
 pub fn a_stopped_turn_is_reported_test() -> Nil {

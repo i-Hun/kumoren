@@ -1,5 +1,6 @@
 //// Public entry of the models module. Other packages import only this file.
 
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
@@ -7,6 +8,7 @@ import models/complete/billing
 import models/complete/handler
 import models/complete/openai
 import models/complete/retry
+import models/complete/series
 import models/complete/timer as timer_adapter
 import models/complete/usage as usage_adapter
 import models/domain
@@ -18,6 +20,7 @@ import models/save_answer/postgres as save_answer_postgres
 import models/transcribe/handler as transcribe_handler
 import models/transcribe/openai as transcribe_openai
 import pog
+import storage
 
 /// A model and its price from the configuration. Only `route` can build one.
 pub type Route =
@@ -259,6 +262,9 @@ pub const maximum_micro = domain.maximum_micro
 /// 0 when the model sees no images.
 pub const image_tokens = domain.image_tokens
 
+/// What the provider calls the model of the route.
+pub const name = domain.name
+
 /// The meter over the budgets of the usage module.
 pub const meter = usage_adapter.meter
 
@@ -278,6 +284,17 @@ pub const meter_refused = ports.MeterRefused
 
 /// Whether the answer of this request id is saved. The text is not read.
 pub const has_answer = find_answer_postgres.has_answer
+
+/// The provider's token count of the input of one request of `model`, with the
+/// bytes of that input; any attempt of the request counts.
+pub fn last_input(
+  db: pog.Connection,
+  request_id: String,
+  model: String,
+) -> Result(Option(#(Int, Int)), storage.Failure) {
+  let ids = list.map([1, 2, 3, 4, 5, 6, 7, 8], series.attempt_id(request_id, _))
+  find_answer_postgres.last_input(db, ids, model)
+}
 
 /// The saved answers, in the database of the hub.
 pub fn postgres(db: pog.Connection) -> Answers {
@@ -321,7 +338,7 @@ pub fn provider(send: fn(Request) -> Result(Answer, Interrupted)) -> Provider {
   })
 }
 
-fn failure_to_domain(failure: Failure) -> domain.Failure {
+pub fn failure_to_domain(failure: Failure) -> domain.Failure {
   case failure {
     NotConnected -> domain.NotConnected
     Refused(status:, wait:) ->
@@ -354,7 +371,7 @@ pub type Transcript {
 
 /// Why there is no text.
 pub type NotTranscribed {
-  /// Not a WAV file with 16 000 samples a second, mono, 16 bits.
+  /// Neither a WAV file of 16 000 samples a second, mono, 16 bits, nor Opus.
   NotARecording
   RecordingTooLong
   /// Nothing was sent.
@@ -417,7 +434,8 @@ pub fn openai_transcriber(
     transcribe_openai.sender(url:, key:, model:, timeout_ms:)
     |> result.map_error(fn(invalid) { Invalid(outbound.field(invalid)) }),
   )
-  priced(model, price_version, minute_price, send)
+  transcribe_handler.priced(model, price_version, minute_price, send)
+  |> result.map_error(fn(invalid) { Invalid(invalid.field) })
 }
 
 /// A transcriber with a `send` of its own, for tests.
@@ -427,30 +445,11 @@ pub fn transcriber(
   minute_price minute_price: Int,
   send send: fn(BitArray) -> Result(String, Interrupted),
 ) -> Result(Transcriber, Invalid) {
-  priced(model, price_version, minute_price, fn(recording) {
+  transcribe_handler.priced(model, price_version, minute_price, fn(recording) {
     send(recording)
     |> result.map_error(fn(interrupted) {
       ports.Interrupted(failure: failure_to_domain(interrupted.failure))
     })
-  })
-}
-
-fn priced(
-  model: String,
-  price_version: String,
-  minute_price: Int,
-  send: fn(BitArray) -> Result(String, ports.Interrupted),
-) -> Result(Transcriber, Invalid) {
-  // The model, the version and the price are held to the rules of a route.
-  domain.route(
-    name: model,
-    price_version:,
-    input_price: minute_price,
-    output_price: minute_price,
-    max_output_tokens: 1,
-  )
-  |> result.map(fn(_) {
-    transcribe_handler.Transcriber(model:, price_version:, minute_price:, send:)
   })
   |> result.map_error(fn(invalid) { Invalid(invalid.field) })
 }

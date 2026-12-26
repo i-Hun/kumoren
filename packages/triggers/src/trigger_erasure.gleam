@@ -1,12 +1,11 @@
-//// The second public file of the triggers module, because `triggers` is full:
-//// the erasure of what people set to start (ADR-0103).
+//// The erasure of what people set to start (ADR-0103).
 
 import gleam/result
 import pog
 import storage
 import triggers/erase/sql
 
-/// Deletes the triggers of this person with their history.
+/// Deletes the triggers and wakes of this person with their history.
 pub fn of_person(
   tx: pog.Connection,
   person_id: String,
@@ -16,7 +15,7 @@ pub fn of_person(
   |> result.map_error(storage.failure)
 }
 
-/// Deletes the texts and events that runs sent into these conversations.
+/// Deletes these conversations' wakes and the texts and events of their runs.
 pub fn of_sessions(
   tx: pog.Connection,
   session_ids: List(String),

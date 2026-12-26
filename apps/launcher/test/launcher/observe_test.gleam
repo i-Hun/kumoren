@@ -16,6 +16,7 @@ fn context(refusal: Refusal) -> Context {
     remove: answer,
     state: fn(_) { Error(refusal) },
     run: fn(_, _, _, _) { Error(refusal) },
+    look: fn(_, _, _) { Error(refusal) },
     ready: fn() { Error(refusal) },
     token: "token",
     hub_url: "http://hub",
@@ -46,13 +47,15 @@ pub fn only_faults_of_the_installation_are_counted_test() -> Nil {
   let assert Error(_) = broken.start("secret-name", operation.anything())
   let assert Error(_) = broken.start("secret-name", operation.anything())
   let assert Error(_) = broken.run("secret-name", "ls", 1, operation.anything())
+  let assert Error(_) = broken.look("secret-name", "ls", 1)
   let refused = observe.counted(context(sandbox.InvalidName), tally)
   let assert Error(_) = refused.stop("?")
+  let assert Error(_) = refused.look("?", "ls", 1)
   let text = metrics.render(observe.families(Ok(2), metrics.read(tally)))
   assert string.contains(text, "kumonren_sandbox_backend_up 1\n")
   assert string.contains(text, "kumonren_sandboxes_awake 2\n")
   assert string.contains(text, "{operation=\"start\"} 2\n")
-  assert string.contains(text, "{operation=\"command\"} 1\n")
+  assert string.contains(text, "{operation=\"command\"} 2\n")
   assert string.contains(text, "{operation=\"stop\"} 0\n")
   assert !string.contains(text, "secret-name")
   let failed = Error(sandbox.Unavailable("x"))

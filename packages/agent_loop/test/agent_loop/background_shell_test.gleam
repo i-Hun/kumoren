@@ -1,6 +1,7 @@
 //// Background processes on a real shell, through the script of the sandbox
 //// image. Needs bash, coreutils, util-linux and procfs, as the image has them.
 
+import agent_loop
 import agent_loop/ports.{ToolCall}
 import agent_loop/real_shell
 import agent_loop/sandbox_tools/handler
@@ -44,6 +45,76 @@ fn follow(directory: String, action: String, id: Int) -> String {
     tools.Showed(..) | tools.Aborted(..) | tools.NeedsHuman(..) ->
       "another report"
   }
+}
+
+fn look(
+  directory: String,
+  line: String,
+) -> Result(#(Bool, String, String), agent_loop.LookError) {
+  let output = real_shell.shell(directory, agent_loop.look_command(1, line), 5)
+  assert output.exit_code == 0
+  agent_loop.parse_look(output.text)
+}
+
+pub fn looking_at_an_ended_process_does_not_rewind_read_test() -> Nil {
+  use directory <- real_shell.in_directory
+  let assert Returned(_, _) =
+    start(directory, "echo first; echo second; exit 3")
+  assert follow(directory, "wait", 1)
+    == "first\nsecond\n\n[process 1: ended with exit code 3]"
+  assert look(directory, "")
+    == Ok(#(False, "ended with exit code 3", "first\nsecond\n"))
+  assert follow(directory, "read", 1)
+    == "[no new output]\n\n[process 1: ended with exit code 3]"
+}
+
+pub fn looking_for_a_missing_process_has_its_own_exit_code_test() -> Nil {
+  use directory <- real_shell.in_directory
+  let output = real_shell.shell(directory, agent_loop.look_command(1, ""), 5)
+  assert output.exit_code == agent_loop.no_process
+}
+
+pub fn looking_for_literal_text_in_running_output_test() -> Nil {
+  use directory <- real_shell.in_directory
+  let line = "-it's \"$HOME\".*"
+  let assert Returned(_, _) =
+    start(directory, "echo \"prefix -it's \\\"\\$HOME\\\".* suffix\"; sleep 60")
+  let _ =
+    real_shell.shell(
+      directory,
+      "until [ -s .kumonren/jobs/1/out ]; do sleep 0.05; done",
+      5,
+    )
+  let text = "prefix " <> line <> " suffix\n"
+  let absent = look(directory, "prefix .* suffix")
+  let present = look(directory, line)
+  let stopped = follow(directory, "stop", 1)
+  assert absent == Ok(#(False, "running", text))
+  assert present == Ok(#(True, "running", text))
+  assert string.starts_with(stopped, text)
+  let assert Ok(#(True, "stopped", _)) = look(directory, line)
+}
+
+pub fn looking_across_segments_searches_more_than_the_tail_test() -> Nil {
+  use directory <- real_shell.in_directory
+  let assert Returned(_, _) =
+    start(directory, "printf 'start%499993sready' ''; printf '%3995s' ''")
+  let _ = follow(directory, "wait", 1)
+  let assert Ok(#(True, "ended with exit code 0", tail)) =
+    look(directory, "ready")
+  assert tail == "ready" <> string.repeat(" ", 3995)
+  let assert Ok(#(True, _, _)) = look(directory, "start")
+}
+
+pub fn looking_rejects_untrusted_headers_test() -> Nil {
+  let invalid = Error(processes.InvalidLook)
+  assert agent_loop.parse_look("matched\nended with exit code 0 and more\n")
+    == invalid
+  assert agent_loop.parse_look("-\nended with exit code -1\n") == invalid
+  assert agent_loop.parse_look("-\nrunning extra\n") == invalid
+  assert agent_loop.parse_look("bad\nrunning\n") == invalid
+  assert agent_loop.parse_look("-\nrunning") == invalid
+  assert agent_loop.parse_look("-\nkilled\n") == Ok(#(False, "killed", ""))
 }
 
 pub fn a_process_outlives_its_call_and_gives_only_new_output_test() -> Nil {
@@ -224,6 +295,8 @@ pub fn a_process_ended_by_a_sandbox_stop_is_told_as_lost_test() -> Nil {
     "[process 1: ended with exit code 143]",
   )
   let _ = real_shell.shell(directory, "echo old > .kumonren/jobs/1/boot", 5)
+  let assert Ok(#(False, "lost: the sandbox restarted", _)) =
+    look(directory, "")
   let assert Returned(_, told) =
     use_tool(directory, "bash", [#("command", json.string("echo hi"))])
   assert string.contains(

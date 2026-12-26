@@ -322,6 +322,7 @@ fn settle(
   }
   case outcome {
     mcp_calls.Answered(text:) -> finish(Some(text))
+    mcp_calls.Rejected(status:) -> finish(Some(send_reply.rejected(status)))
     mcp_calls.Failed -> {
       use <- unsent("not sent: the gateway failed")
       finish(None)

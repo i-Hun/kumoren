@@ -14,6 +14,7 @@ pub type Section {
   Tasks
   TaskLinks
   Skills
+  MemoryRecords
   /// A section of the file that is never imported.
   Never(name: String)
 }
@@ -81,6 +82,7 @@ pub fn name(section: Section) -> String {
     Tasks -> "tasks"
     TaskLinks -> "task links"
     Skills -> "skills"
+    MemoryRecords -> "memory records"
     Never(name:) -> name
   }
 }

@@ -192,6 +192,21 @@ services:
       KUMONREN_TRANSCRIPTION_KEY: ${KUMONREN_TRANSCRIPTION_KEY:-}
       KUMONREN_TRANSCRIPTION_MODEL: ${KUMONREN_TRANSCRIPTION_MODEL:-}
       KUMONREN_TRANSCRIPTION_PRICE: ${KUMONREN_TRANSCRIPTION_PRICE:-}
+      # Spoken answers: the OpenAI-compatible address that reads text aloud, up
+      # to the version, its key, its model, its voice and the price of a million
+      # characters in microdollars. All or none.
+      KUMONREN_SPEECH_URL: ${KUMONREN_SPEECH_URL:-}
+      KUMONREN_SPEECH_KEY: ${KUMONREN_SPEECH_KEY:-}
+      KUMONREN_SPEECH_MODEL: ${KUMONREN_SPEECH_MODEL:-}
+      KUMONREN_SPEECH_VOICE: ${KUMONREN_SPEECH_VOICE:-}
+      KUMONREN_SPEECH_PRICE: ${KUMONREN_SPEECH_PRICE:-}
+      # Images that an agent makes: the OpenAI-compatible address, up to the
+      # version, its key, its model and the price of an image in microdollars.
+      # All or none.
+      KUMONREN_IMAGE_GENERATION_URL: ${KUMONREN_IMAGE_GENERATION_URL:-}
+      KUMONREN_IMAGE_GENERATION_KEY: ${KUMONREN_IMAGE_GENERATION_KEY:-}
+      KUMONREN_IMAGE_GENERATION_MODEL: ${KUMONREN_IMAGE_GENERATION_MODEL:-}
+      KUMONREN_IMAGE_GENERATION_PRICE: ${KUMONREN_IMAGE_GENERATION_PRICE:-}
       # The gateway to MCP servers. The hub takes all of these or none.
       KUMONREN_MCP_CERTIFICATES: /certificates
       KUMONREN_MCP_SECRET: ${KUMONREN_MCP_SECRET:?run up.sh}

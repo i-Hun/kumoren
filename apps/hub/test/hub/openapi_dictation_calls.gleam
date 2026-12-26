@@ -6,6 +6,7 @@ import gleam/option.{None}
 import hub/api_session_support
 import hub/context.{Context}
 import hub/dictation_support as dictation
+import hub/media
 import hub/openapi.{type Operation}
 import hub/openapi_broken as broken
 import hub/openapi_calls
@@ -31,7 +32,11 @@ pub fn dictation_operation(of: Operation) -> Nil {
     try(context, 200, request),
     try(context, 401, openapi_calls.without_token(request)),
     try(context, 403, api_session_support.without_form_key(context, request)),
-    try(Context(..context, transcriber: None), 409, request),
+    try(
+      Context(..context, media: media.Media(..context.media, transcriber: None)),
+      409,
+      request,
+    ),
     try(context, 413, dictation.sending(over)),
     try(context, 422, dictation.sending(<<"a recording":utf8>>)),
     try(dictation.dictating(context, lost, heard), 502, request),

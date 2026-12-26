@@ -72,7 +72,7 @@ The hub calls an OpenAI-compatible endpoint. A new installation on one computer 
 Other formats and several keys of one model: [models.yaml](../../deploy/compose/models.yaml), Helm `modelGateway`.
 
 Several models, the prompt cache and timeouts: [values.yaml](../../deploy/helm/kumonren/values.yaml).
-Dictation needs a transcription server: `KUMONREN_TRANSCRIPTION_*` ([ADR-0090](../adr/0090-dictation.md)).
+Media: `KUMONREN_TRANSCRIPTION_*` ([ADR-0090](../adr/0090-dictation.md)), `KUMONREN_SPEECH_*` ([ADR-0110](../adr/0110-voice-messages-and-spoken-answers.md)), `KUMONREN_IMAGE_GENERATION_*` ([ADR-0109](../adr/0109-images-that-an-agent-makes.md)).
 
 ## Tools of MCP servers
 
@@ -89,10 +89,10 @@ hub server list
 ```
 
 - `PERSON_ID`: `local` without company sign-in, else an id from `hub people`. `SCOPE`: `company`, `team/NAME` or `personal/PERSON_ID`.
-- One key for everybody: `hub server key PERSON_ID SCOPE NAME HEADER /dev/stdin`. A server that wants a key to be read too: `hub server read URL HEADER FILE`.
+- One key for everybody: `hub server key PERSON_ID SCOPE NAME HEADER /dev/stdin`, or [Vault](../adr/0114-keys-from-a-secret-store.md#set-up). Reading a server with a key: `hub server read URL HEADER FILE`.
 - Each person with their own account: found from the address ([ADR-0108](../adr/0108-sign-in-found-from-the-address.md)), or [ADR-0063](../adr/0063-keys-of-persons.md) and [ADR-0075](../adr/0075-one-sign-in-connects-every-account.md). GitHub: [ADR-0088](../adr/0088-servers-as-they-are.md). Airflow: `mcp.airflow` in [values.yaml](../../deploy/helm/kumonren/values.yaml).
 - A server with a private authority's certificate cannot be called.
-- Web search on one computer: `./deploy/compose/web.sh on` ([ADR-0061](../adr/0061-web-search.md)).
+- [Web search](web-search.md): SearXNG or Exa ([ADR-0061](../adr/0061-web-search.md)).
 
 **What agents ask before they do.** By default nothing: they change, send and delete without asking. `KUMONREN_AUTONOMY` (`hub.autonomy`) set to `reversible` or `read` makes them ask ([ADR-0079](../adr/0079-autonomy.md)). Think about it for an agent that reads what strangers write.
 
@@ -113,7 +113,7 @@ kubectl --namespace kumonren logs deployment/kumonren-egress          # Kubernet
 
 ## Limits and spend
 
-Amounts are microdollars: 1000000 is one dollar. **Budgets and limits do not reset**: they cover everything spent since the installation began.
+Amounts are microdollars: 1000000 is one dollar. Limits can reset [daily, monthly](../adr/0110-limits-of-a-day-and-a-month.md) (UTC); **installation budgets never.**
 
 | Setting | Limits |
 |---|---|
@@ -126,8 +126,8 @@ The page **Spend** shows spend and changes limits ([who may](../adr/0105-who-see
 ```sh
 hub spend                            # by person, team, key and model
 hub spend turns
-hub limit person PERSON_ID 5000000   # or `none` to remove it
-hub limit team TEAM 20000000
+hub limit person PERSON_ID 5000000   # never resets; `none` removes
+hub limit team TEAM 20000000 month   # or `day`
 hub limits
 ```
 

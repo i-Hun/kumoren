@@ -32,10 +32,14 @@ import storage
 pub type Gateway =
   fn(List(#(String, String)), String) -> Result(String, GatewayError)
 
-/// Why there is no reply. In both cases the call may have been sent.
+/// Why there is no reply. After `NoReply` and `ReplyNotText` the call may have
+/// been sent.
 pub type GatewayError {
   NoReply
   ReplyNotText
+  /// The HTTP status 401, 403 or 429 in place of a reply: the server refused to
+  /// do the work, or the gateway before it did.
+  TurnedAway(status: Int)
 }
 
 /// The gateway at this address. A call ends after `timeout_ms`, with nobody
@@ -47,6 +51,7 @@ pub fn gateway(url url: String, timeout_ms timeout_ms: Int) -> Gateway {
     case error {
       ports.NoReply -> NoReply
       ports.ReplyNotText -> ReplyNotText
+      ports.TurnedAway(status) -> TurnedAway(status)
     }
   }
 }
@@ -57,6 +62,7 @@ fn gateway_to_port(gateway: Gateway) -> ports.Gateway {
     case error {
       NoReply -> ports.NoReply
       ReplyNotText -> ports.ReplyNotText
+      TurnedAway(status) -> ports.TurnedAway(status)
     }
   }
 }
@@ -72,6 +78,8 @@ pub type Outcome {
   /// The gateway reports an error. The server may have done the work.
   Failed
   NoAnswer
+  /// Refused with this HTTP status: the work was not done.
+  Rejected(status: Int)
 }
 
 /// Which fields of an answer the model may see.
@@ -134,14 +142,20 @@ pub fn call_tool(
     whole:,
   )
   |> call_tool.handle(gateway_to_port(gateway), _)
-  |> result.map(fn(reply) {
-    case reply {
-      reply.Answered(text:) -> Answered(text:)
-      reply.Refused(code:) -> Refused(code:)
-      reply.Failed -> Failed
-    }
-  })
-  |> result.unwrap(NoAnswer)
+  |> outcome
+}
+
+fn outcome(sent: Result(reply.Reply, call_tool.CallError)) -> Outcome {
+  case sent {
+    Ok(reply.Answered(text:)) -> Answered(text:)
+    Ok(reply.Refused(code:)) -> Refused(code:)
+    Ok(reply.Failed) -> Failed
+    Error(call_tool.NotAnswered(ports.TurnedAway(status))) -> Rejected(status)
+    Error(call_tool.NotAnswered(ports.NoReply))
+    | Error(call_tool.NotAnswered(ports.ReplyNotText))
+    | Error(call_tool.ArgumentsNotRead(_))
+    | Error(call_tool.ReplyNotRead(_)) -> NoAnswer
+  }
 }
 
 /// Why there is no text that offers the tools of a server.

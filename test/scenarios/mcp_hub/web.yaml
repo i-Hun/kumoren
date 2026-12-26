@@ -9,7 +9,9 @@ services:
     ports: !override
       - "127.0.0.1:${SCENARIO_HUB_PORT:?run web.py}:4000"
 
+  # Exa is a server on the internet: the gateway itself goes there.
   mcp-gateway:
+    networks: !override [mcp, web, web-out]
     ports:
       - "127.0.0.1:${SCENARIO_GATEWAY_PORT:?run web.py}:3000"
 

@@ -6,7 +6,11 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import mcp_calls.{Answered, Failed, NoAnswer, NoReply, Refused}
+import mcp_calls.{
+  Answered, Failed, NoAnswer, NoReply, Refused, Rejected, TurnedAway,
+}
+import mcp_calls/call_tool/gateway
+import mcp_calls/ports
 
 const any_text = "{\"type\":\"string\"}"
 
@@ -284,4 +288,19 @@ pub fn a_text_file_in_the_answer_is_text_test() -> Nil {
     == Answered("read\nb")
   assert result([part("{\"uri\":\"repo://a\",\"blob\":\"AAAA\"}")])
     == Answered("[not a text, not shown]")
+}
+
+/// The gateway passes on what a server answers when it refuses a request.
+pub fn a_status_of_refusal_says_that_the_work_was_not_done_test() -> Nil {
+  let page = <<"<title>Attention Required! | Cloudflare</title>":utf8>>
+  assert gateway.read(403, page) == Error(ports.TurnedAway(403))
+  assert gateway.read(401, <<255>>) == Error(ports.TurnedAway(401))
+  assert gateway.read(429, <<"{\"error\":{}}":utf8>>)
+    == Error(ports.TurnedAway(429))
+  let hub = "{\"result\":\"kumonren refused: needs_yes\"}"
+  assert gateway.read(403, <<hub:utf8>>) == Ok(hub)
+  assert gateway.read(500, <<"broken":utf8>>) == Ok("broken")
+  assert gateway.read(200, <<255>>) == Error(ports.ReplyNotText)
+  let refusing = fn(_, _) { Error(TurnedAway(403)) }
+  assert call(refusing, "2025-11-25", "{}") == Rejected(403)
 }

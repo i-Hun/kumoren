@@ -259,6 +259,8 @@ export interface paths {
                             administrator: boolean;
                             /** @description Whether POST /api/v1/dictation takes a recording here. Without it there is no button. */
                             dictation?: boolean;
+                            /** @description Whether POST /api/v1/speech reads a text aloud here. Without it there is no button. */
+                            speech?: boolean;
                         };
                     };
                 };
@@ -3636,6 +3638,11 @@ export interface paths {
                                 /** @enum {string} */
                                 limit: "own" | "team" | "installation";
                                 team: string | null;
+                                /**
+                                 * @description What the limit covers: everything, or the current day or month in UTC.
+                                 * @enum {string}
+                                 */
+                                period: "all" | "day" | "month";
                                 /** @enum {string} */
                                 state: "near" | "reached";
                             }[];
@@ -3662,14 +3669,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The spend by model, day, conversation, person or team, in microdollars. Everybody reads their own, a lead what counts for their team, an administrator that of the company. Conversations are only one's own. A request counts for each team of its person. */
+        /** The spend by model, day, month, conversation, person or team, in microdollars. Everybody reads their own, a lead what counts for their team, an administrator that of the company. Conversations are only one's own. A request counts for each team of its person. */
         get: {
             parameters: {
                 query?: {
                     /** @description own (without it), company, or team/<name>. */
                     scope?: string;
-                    /** @description day without it. own: model, day, conversation. team/<name>: model, day, person. company: model, day, person, team. Days are in UTC. */
-                    by?: "model" | "day" | "conversation" | "person" | "team";
+                    /** @description day without it. own: model, day, month, conversation. team/<name>: model, day, month, person. company: model, day, month, person, team. Days and months are in UTC. */
+                    by?: "model" | "day" | "month" | "conversation" | "person" | "team";
+                    /** @description The first day in UTC that counts. The whole history without it. */
+                    since?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3677,7 +3686,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description By day the newest first, otherwise the dearest first. */
+                /** @description By day or month the newest first, otherwise the dearest first. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3685,7 +3694,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             rows: {
-                                /** @description The model, the day, the name of the conversation or team, or the id of the person. Empty for what has no name. */
+                                /** @description The model, the day, the month, the name of the conversation or team, or the id of the person. Empty for what has no name. */
                                 key: string;
                                 label: string;
                                 /** @description Of a conversation with the agent of a team. */
@@ -3693,6 +3702,9 @@ export interface paths {
                                 requests: number;
                                 settled_micro: number;
                                 held_micro: number;
+                                /** @description Of the settled requests. */
+                                input_tokens: number;
+                                output_tokens: number;
                             }[];
                         };
                     };
@@ -3722,7 +3734,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description invalid_scope, invalid_by */
+                /** @description invalid_scope, invalid_by, invalid_since */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3730,7 +3742,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_scope" | "invalid_by";
+                            error: "invalid_scope" | "invalid_by" | "invalid_since";
                         };
                     };
                 };
@@ -3781,6 +3793,16 @@ export interface paths {
                                 limit_micro: number | null;
                                 /** @description Settled and held money of what counts for it. */
                                 used_micro: number;
+                                /** @description The limit of each day in UTC and what today used of it. */
+                                day: {
+                                    limit_micro: number | null;
+                                    used_micro: number;
+                                };
+                                /** @description The limit of each month in UTC and what this month used of it. */
+                                month: {
+                                    limit_micro: number | null;
+                                    used_micro: number;
+                                };
                             }[];
                         };
                     };
@@ -3806,7 +3828,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** An administrator sets or removes the limit of a person or a team. */
+        /** An administrator sets or removes a limit of a person or a team. */
         put: {
             parameters: {
                 query?: never;
@@ -3826,6 +3848,11 @@ export interface paths {
                     "application/json": {
                         /** @description Null removes the limit. */
                         limit_micro: number | null;
+                        /**
+                         * @description all without it: the limit never starts over. A day and a month are those of UTC, and each of the three is a limit of its own.
+                         * @enum {string}
+                         */
+                        period?: "all" | "day" | "month";
                     };
                 };
             };
@@ -3897,7 +3924,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Write down a recording, for the person to send as a message themselves. The body is the recording: a WAV file with the plain header of 44 bytes, 16000 samples a second, mono, 16 bits, so at most five minutes. It goes to the transcription server of the company and is not kept, nor is its text. Its price, by the minute, counts for the person and their teams like a model request. Every request is paid anew, also a repeated one. */
+        /** Write down a recording, for the person to send as a message themselves. The body is the recording, at most five minutes: a WAV file with the plain header of 44 bytes, 16000 samples a second, mono, 16 bits, or an Ogg file with Opus. It goes to the transcription server of the company and is not kept, nor is its text. Its price, by the minute, counts for the person and their teams like a model request. Every request is paid anew, also a repeated one. */
         post: {
             parameters: {
                 query?: never;
@@ -3911,6 +3938,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "audio/wav": string;
+                    "audio/ogg": string;
                 };
             };
             responses: {
@@ -3970,6 +3998,95 @@ export interface paths {
                         "application/json": {
                             /** @enum {string} */
                             error: "transcription_failed";
+                        };
+                    };
+                };
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read a text aloud, such as an answer that the person wants to hear. It goes to the speech server of the company and is not kept, nor is the sound. Its price, by the character, counts for the person and their teams like a model request. Every request is paid anew, also a repeated one. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Not empty, at most 4096 characters. */
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description An MP3 file. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "audio/mpeg": string;
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description no_speech, limit_reached */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "no_speech" | "limit_reached";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_text */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_text";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                /** @description speech_failed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "speech_failed";
                         };
                     };
                 };
@@ -5009,6 +5126,7 @@ export interface paths {
                                     check: "standard" | "signed" | "token";
                                     header: string;
                                     path: string;
+                                    only?: components["schemas"]["EventFilter"];
                                 };
                             }[];
                         };
@@ -5055,6 +5173,7 @@ export interface paths {
                             check: "standard" | "signed" | "token";
                             /** @description For signed and token. */
                             header?: string;
+                            only?: components["schemas"]["EventFilter"];
                         } | null;
                         /** @description Five fields of cron, or a word such as @daily. A day of the month and a day of the week that are both given must both match. */
                         cron?: string | null;
@@ -5106,7 +5225,7 @@ export interface paths {
                 };
                 413: components["responses"]["TooLarge"];
                 415: components["responses"]["UnsupportedType"];
-                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script */
+                /** @description invalid_body, invalid_name, invalid_prompt, invalid_time, invalid_expression, unknown_zone, never_starts, invalid_event, invalid_header, invalid_script, invalid_filter */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5114,7 +5233,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @enum {string} */
-                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script";
+                            error: "invalid_body" | "invalid_name" | "invalid_prompt" | "invalid_time" | "invalid_expression" | "unknown_zone" | "never_starts" | "invalid_event" | "invalid_header" | "invalid_script" | "invalid_filter";
                         };
                     };
                 };
@@ -5876,6 +5995,154 @@ export interface paths {
                         };
                     };
                 };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where you hear of the turns of your conversations, and what was told there in the last 30 days, the oldest first and at most 100 after a number. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The number of the last notification that the reader has. Without it the list starts at the first. */
+                    after?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The address and the notifications. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Null while the program hears nothing. */
+                            url: string | null;
+                            /** @description Since when no notification has arrived there. */
+                            failing_since: string | null;
+                            notifications: components["schemas"]["Notification"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description invalid_after */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_after";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        /** Send to this address a notification each time a turn of a conversation of yours ends or waits for you, also of one with the agent of a team while you are in the team. It gets also those of the last day that did not arrive. Each time there is a new secret for their signatures, and it is only in this answer. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description An http or https address at a host that the operator lists in KUMONREN_WEBHOOK_HOSTS, up to 2000 characters. */
+                        url: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored. The secret has the form of Standard Webhooks. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            secret: string;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description notifications_off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "notifications_off";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_url, host_not_listed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_url" | "host_not_listed";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        /** Send you nothing any more. What was told so far can still be read. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Switched off, now or before. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
                 500: components["responses"]["Failure"];
                 503: components["responses"]["Unavailable"];
             };
@@ -8768,9 +9035,16 @@ export interface components {
             /** @description What they cost so far, with what is held for open requests. Null without a limit. */
             used_micro: number | null;
         };
-        /** @description A turn.* one has conversation and turn_id. A task.* one, which only the key of a team gets, has team, task_id and revision. */
+        /** @description Only the events whose JSON body has one of the values in the field start a run. The others are answered as ignored. */
+        EventFilter: {
+            /** @description The keys that lead to the field, with dots, such as object_attributes.action. */
+            field: string;
+            /** @description One to 20. A number or true or false is written as in JSON. */
+            values: string[];
+        };
+        /** @description A turn.* one has conversation and turn_id; one of a person also has team when the conversation is with the agent of a team. A task.* one, which only the key of a team gets, has team, task_id and revision. */
         Notification: {
-            /** @description Counts the notifications of one key without a gap. */
+            /** @description Counts the notifications of one address. Only an erasure leaves a gap. */
             number: number;
             /**
              * @description turn.waiting: the agent asked a person something. task.review: the result of a card waits for a person to accept it. task.blocked: a card cannot go on without a person.
@@ -8778,7 +9052,7 @@ export interface components {
              */
             type: "turn.done" | "turn.failed" | "turn.stopped" | "turn.waiting" | "task.done" | "task.review" | "task.blocked";
             timestamp: string;
-            /** @description The name that the program gave it. */
+            /** @description The name that the program gave it, or that the person has for it. */
             conversation?: string;
             turn_id?: string;
             team?: string;

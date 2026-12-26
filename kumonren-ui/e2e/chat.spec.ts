@@ -75,6 +75,28 @@ test('markup in a reply and in a message is only text', async ({ page }) => {
   await expect(page).toHaveTitle('Show me <i>markup</i> · Kumonren')
 })
 
+test('a reply is formatted while it is written and after a reload', async ({ page }) => {
+  await begin(page, 'A formatted report')
+
+  const formatted = async () => {
+    const table = page.getByRole('region', { name: 'Table' })
+    await expect(table.getByRole('cell', { name: '702' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Code, sql' })).toHaveText(
+      'select count(*) from orders',
+    )
+    await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'the source' })).toHaveAttribute(
+      'href',
+      'https://example.com/source',
+    )
+  }
+  await formatted()
+  await expect(page.getByRole('status')).toHaveText('Working')
+  await expect(page.getByRole('status')).toHaveText('Ready', { timeout: 30_000 })
+  await page.reload()
+  await formatted()
+})
+
 test('the agent sends a letter only after a person approved it', async ({ page }) => {
   await begin(page, 'Send a letter')
 

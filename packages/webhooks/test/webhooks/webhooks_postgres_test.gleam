@@ -13,6 +13,7 @@ import gleam/string
 import jobs
 import pog
 import storage
+import webhook_erasure
 import webhooks.{type Request, type Settings, Settings}
 import webhooks/sql
 
@@ -35,16 +36,18 @@ fn settings() -> Settings {
 /// A key with an address.
 fn key(db: pog.Connection) -> String {
   let key_id = "k" <> int.to_string(int.random(1_000_000_000))
-  let assert Ok("whsec_" <> _) = webhooks.turn_on(db, settings(), key_id:, url:)
+  let assert Ok("whsec_" <> _) =
+    webhooks.turn_on(db, settings(), owner: key_id, url:)
   key_id
 }
 
 fn add(db: pog.Connection, key_id: String, state: webhooks.State) -> Nil {
   assert webhooks.add(
       db,
-      key_id:,
+      owner: key_id,
       turn_id: "t1",
       conversation: "orders",
+      team: None,
       state:,
     )
     == Ok(Nil)
@@ -78,7 +81,7 @@ fn attempt(
 }
 
 fn deliveries(db: pog.Connection, key_id: String) -> List(webhooks.Delivery) {
-  let assert Ok(listed) = webhooks.after(db, key_id:, number: 0)
+  let assert Ok(listed) = webhooks.after(db, owner: key_id, number: 0)
   list.map(listed, fn(one) { one.delivery })
 }
 
@@ -92,7 +95,7 @@ pub fn a_program_hears_of_a_turn_test() -> Nil {
   assert request.url == url
   let assert Ok(id) = list.key_find(request.headers, "webhook-id")
   assert id == key_id <> "-1"
-  let assert Ok([listed]) = webhooks.after(db, key_id:, number: 0)
+  let assert Ok([listed]) = webhooks.after(db, owner: key_id, number: 0)
   assert request.body
     == "{\"type\":\"turn.done\",\"timestamp\":\""
     <> listed.created_at
@@ -103,7 +106,7 @@ pub fn a_program_hears_of_a_turn_test() -> Nil {
     == webhooks.Listed(
       number: 1,
       event: "turn.done",
-      about: webhooks.OfTurn(turn_id: "t1", conversation: "orders"),
+      about: webhooks.OfTurn(turn_id: "t1", conversation: "orders", team: None),
       created_at: listed.created_at,
       delivery: webhooks.Delivered,
     )
@@ -128,7 +131,7 @@ pub fn a_notice_about_a_card_names_the_card_and_its_attempt_test() -> Nil {
   let #(outcome, requests) = attempt(db, settings(), key_id, 1, Ok(Nil))
   assert outcome == jobs.done
   let assert [request] = requests
-  let assert Ok([listed]) = webhooks.after(db, key_id:, number: 0)
+  let assert Ok([listed]) = webhooks.after(db, owner: key_id, number: 0)
   assert request.body
     == "{\"type\":\"task.review\",\"timestamp\":\""
     <> listed.created_at
@@ -147,7 +150,7 @@ pub fn a_notice_about_a_card_names_the_card_and_its_attempt_test() -> Nil {
   add(db, key_id, webhooks.Done)
   assert card(key_id, webhooks.CardBlocked) == Ok(Nil)
   assert card("never-seen", webhooks.CardDone) == Ok(Nil)
-  let assert Ok(rest) = webhooks.after(db, key_id:, number: 1)
+  let assert Ok(rest) = webhooks.after(db, owner: key_id, number: 1)
   assert list.map(rest, fn(one) { #(one.number, one.event) })
     == [#(2, "turn.done"), #(3, "task.blocked")]
 }
@@ -155,12 +158,12 @@ pub fn a_notice_about_a_card_names_the_card_and_its_attempt_test() -> Nil {
 pub fn a_key_without_an_address_hears_nothing_test() -> Nil {
   use db <- with_db
   let key_id = key(db)
-  assert webhooks.turn_off(db, key_id:) == Ok(Nil)
-  assert webhooks.turn_off(db, key_id:) == Ok(Nil)
-  assert webhooks.address(db, key_id:) == Ok(None)
+  assert webhooks.turn_off(db, owner: key_id) == Ok(Nil)
+  assert webhooks.turn_off(db, owner: key_id) == Ok(Nil)
+  assert webhooks.address(db, owner: key_id) == Ok(None)
   add(db, key_id, webhooks.Done)
   add(db, "never-seen", webhooks.Done)
-  assert webhooks.after(db, key_id:, number: 0) == Ok([])
+  assert webhooks.after(db, owner: key_id, number: 0) == Ok([])
 }
 
 pub fn an_address_that_fails_gets_a_pause_test() -> Nil {
@@ -171,14 +174,15 @@ pub fn an_address_that_fails_gets_a_pause_test() -> Nil {
   let assert #(outcome, [_]) =
     attempt(db, settings(), key_id, 1, Error(webhooks.other_status(500)))
   assert outcome == jobs.retry("HTTP 500")
-  let assert Ok(Some(address)) = webhooks.address(db, key_id:)
+  let assert Ok(Some(address)) = webhooks.address(db, owner: key_id)
   assert option.is_some(address.failing_since)
   // The other notice of this address waits as well, so nobody waits for it.
   let held = jobs.retry("the address is off or has just failed")
   assert attempt(db, settings(), key_id, 2, Ok(Nil)) == #(held, [])
   let assert Ok(_) = sql.end_pause(db, key_id)
   let assert #(_, [_]) = attempt(db, settings(), key_id, 2, Ok(Nil))
-  assert webhooks.address(db, key_id:) == Ok(Some(webhooks.Address(url, None)))
+  assert webhooks.address(db, owner: key_id)
+    == Ok(Some(webhooks.Address(url, None)))
   assert deliveries(db, key_id) == [webhooks.Pending, webhooks.Delivered]
 }
 
@@ -210,7 +214,7 @@ pub fn old_notices_are_forgotten_test() -> Nil {
   let assert Ok(_) = sql.age_notice(db, key_id, 1, 200_000.0)
   let assert Ok(dropped) = webhooks.drop_old(db, older_than_seconds: 190_000)
   assert dropped >= 1
-  let assert Ok([kept]) = webhooks.after(db, key_id:, number: 0)
+  let assert Ok([kept]) = webhooks.after(db, owner: key_id, number: 0)
   assert kept.number == 2
 }
 
@@ -219,11 +223,11 @@ pub fn a_new_address_gets_the_notices_of_the_day_test() -> Nil {
   use db <- with_db
   let key_id = key(db)
   add(db, key_id, webhooks.Stopped)
-  assert webhooks.turn_off(db, key_id:) == Ok(Nil)
+  assert webhooks.turn_off(db, owner: key_id) == Ok(Nil)
   let held = jobs.retry("the address is off or has just failed")
   assert attempt(db, settings(), key_id, 1, Ok(Nil)) == #(held, [])
   let other = url <> "/2"
-  let assert Ok(_) = webhooks.turn_on(db, settings(), key_id:, url: other)
+  let assert Ok(_) = webhooks.turn_on(db, settings(), owner: key_id, url: other)
   let assert #(_, [request]) = attempt(db, settings(), key_id, 1, Ok(Nil))
   assert request.url == other
 }
@@ -239,22 +243,27 @@ pub fn a_new_address_does_not_pay_for_the_old_one_test() -> Nil {
       settings(),
       fn(_) {
         let assert Ok(_) =
-          webhooks.turn_on(db, settings(), key_id:, url: url <> "/2")
+          webhooks.turn_on(db, settings(), owner: key_id, url: url <> "/2")
         Error(webhooks.other_status(500))
       },
       key_id <> "-1",
     )
   assert outcome == jobs.retry("HTTP 500")
-  assert webhooks.address(db, key_id:)
+  assert webhooks.address(db, owner: key_id)
     == Ok(Some(webhooks.Address(url <> "/2", None)))
 }
 
 pub fn a_host_that_is_not_listed_gets_nothing_test() -> Nil {
   use db <- with_db
   let key_id = key(db)
-  assert webhooks.turn_on(db, settings(), key_id:, url: "https://evil.test/")
+  assert webhooks.turn_on(
+      db,
+      settings(),
+      owner: key_id,
+      url: "https://evil.test/",
+    )
     == Error(webhooks.HostNotListed)
-  assert webhooks.turn_on(db, settings(), key_id:, url: "evil")
+  assert webhooks.turn_on(db, settings(), owner: key_id, url: "evil")
     == Error(webhooks.InvalidUrl)
   // The first address still stands. Then the operator takes its host away.
   add(db, key_id, webhooks.Done)
@@ -275,9 +284,10 @@ pub fn notices_at_once_get_numbers_without_a_gap_test() -> Nil {
         use tx <- storage.transaction(db, on_failure: fn(failure) { failure })
         webhooks.add(
           tx,
-          key_id:,
+          owner: key_id,
           turn_id: "t1",
           conversation: "orders",
+          team: None,
           state: webhooks.Done,
         )
       }
@@ -287,10 +297,10 @@ pub fn notices_at_once_get_numbers_without_a_gap_test() -> Nil {
   list.each(list.repeat(Nil, 20), fn(_) {
     assert process.receive(done, within: 5000) == Ok(Ok(Nil))
   })
-  let assert Ok(listed) = webhooks.after(db, key_id:, number: 0)
+  let assert Ok(listed) = webhooks.after(db, owner: key_id, number: 0)
   assert list.map(listed, fn(one) { one.number })
     == int.range(from: 20, to: 0, with: [], run: list.prepend)
-  let assert Ok(rest) = webhooks.after(db, key_id:, number: 18)
+  let assert Ok(rest) = webhooks.after(db, owner: key_id, number: 18)
   assert list.map(rest, fn(one) { one.number }) == [19, 20]
 }
 
@@ -303,7 +313,7 @@ pub fn a_notice_goes_with_the_change_that_it_tells_about_test() -> Nil {
     Error("the change was refused")
   }
   assert rolled_back == Error("the change was refused")
-  assert webhooks.after(db, key_id:, number: 0) == Ok([])
+  assert webhooks.after(db, owner: key_id, number: 0) == Ok([])
 }
 
 /// The queue brings the notice again after the program was down.
@@ -353,7 +363,7 @@ fn refuse_once(
   db: pog.Connection,
   key_id: String,
 ) -> Result(Nil, webhooks.SendError) {
-  let assert Ok(Some(address)) = webhooks.address(db, key_id:)
+  let assert Ok(Some(address)) = webhooks.address(db, owner: key_id)
   case address.failing_since {
     None -> Error(webhooks.other_status(503))
     Some(_) -> Ok(Nil)
@@ -369,4 +379,49 @@ fn delivered(db: pog.Connection, key_id: String, left: Int) -> Bool {
     }
     _ -> False
   }
+}
+
+/// A person hears of their own conversations at their own address.
+pub fn a_person_hears_of_a_conversation_and_no_key_is_named_test() -> Nil {
+  use db <- with_db
+  let person = key(db) <> "p"
+  let owner = webhooks.person_owner(person)
+  let url = "https://hooks.example.com/me"
+  let assert Ok("whsec_" <> _) = webhooks.turn_on(db, settings(), owner:, url:)
+  let assert Ok(Nil) =
+    webhooks.add(
+      db,
+      owner:,
+      turn_id: "turn-" <> person,
+      conversation: "standup",
+      team: Some("sales"),
+      state: webhooks.Done,
+    )
+  let assert Ok([listed]) = webhooks.after(db, owner:, number: 0)
+  assert listed.about
+    == webhooks.OfTurn("turn-" <> person, "standup", Some("sales"))
+  let sent = process.new_subject()
+  let outcome =
+    webhooks.deliver(
+      db,
+      settings(),
+      fn(request) {
+        process.send(sent, request)
+        Ok(Nil)
+      },
+      owner <> "-1",
+    )
+  assert outcome == jobs.done
+  let assert Ok(request) = process.receive(sent, within: 0)
+  assert request.body
+    == "{\"type\":\"turn.done\",\"timestamp\":\""
+    <> listed.created_at
+    <> "\",\"data\":{\"number\":1,\"conversation\":\"standup\",\"turn_id\":\"turn-"
+    <> person
+    <> "\",\"team\":\"sales\"}}"
+  // An erased conversation takes its notices, an erased person the address.
+  let assert Ok(Nil) = webhook_erasure.turns(db, ["turn-" <> person])
+  assert webhooks.after(db, owner:, number: 0) == Ok([])
+  let assert Ok(Nil) = webhook_erasure.of_person(db, person)
+  assert webhooks.address(db, owner:) == Ok(None)
 }

@@ -7,13 +7,14 @@ import gleam/bool
 import gleam/dynamic/decode
 import gleam/json
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import hub/answer
 import hub/autonomy
 import hub/context.{type Context}
 import hub/gateway.{type Gateway}
 import hub/held_call.{type Allowed, type Call, Call}
+import hub/image_tool
 import hub/mcp/approval
 import hub/mcp/free_call
 import hub/mcp/tools_api
@@ -25,11 +26,13 @@ import hub/send_record
 import hub/send_reply
 import hub/split_task
 import hub/turn_access
+import hub/wake_tool
 import hub/webhook/report
 import identity
 import mcp_calls
 import mcp_hub
 import mcp_plans
+import model_media
 import questions
 import sessions
 import storage
@@ -45,6 +48,10 @@ const arguments_text =
 pub fn granted(context: Context, tools: List(String)) -> List(String) {
   let tools =
     tools_api.granted(context, list.append(tools, [question_api.tool]))
+  let tools = case context.media.drawer {
+    Some(_) -> list.append(tools, [image_tool.tool])
+    None -> tools
+  }
   case context.send {
     Some(_) -> list.append(tools, [tool])
     None -> tools
@@ -80,6 +87,11 @@ pub fn handle(request: Request, context: Context, turn_id: String) -> Response {
         True -> context.memory_engine
         False -> None
       }
+      let drawer = case name == image_tool.tool && granted {
+        True -> context.media.drawer
+        False -> None
+      }
+      use <- with_drawer(context, drawer, call)
       case context.send, context.mcp, memory {
         Some(gateway), _, _ if granted && name == tool -> {
           use <- holding(context, grant)
@@ -96,6 +108,11 @@ pub fn handle(request: Request, context: Context, turn_id: String) -> Response {
           use _ <- held_call.may_work(context, grant)
           schedule_tool.run(context, call)
         }
+        _, _, _ if granted && name == wake_tool.tool -> {
+          use <- holding(context, grant)
+          use _ <- held_call.may_work(context, grant)
+          wake_tool.run(context, call)
+        }
         _, _, _ if granted && name == split_task.tool -> {
           use <- holding(context, grant)
           use _ <- held_call.may_work(context, grant)
@@ -111,6 +128,23 @@ pub fn handle(request: Request, context: Context, turn_id: String) -> Response {
         }
         _, _, _ -> denied(context, grant)
       }
+    }
+  }
+}
+
+/// Runs a call of `generate_image`, and leaves any other to the caller.
+fn with_drawer(
+  context: Context,
+  drawer: Option(model_media.Drawer),
+  call: Call,
+  otherwise: fn() -> Response,
+) -> Response {
+  case drawer {
+    None -> otherwise()
+    Some(drawer) -> {
+      use <- holding(context, call.grant)
+      use _ <- held_call.may_work(context, call.grant)
+      image_tool.run(context, drawer, call)
     }
   }
 }

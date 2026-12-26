@@ -18,6 +18,7 @@ import hub/launcher_setting
 import hub/mattermost/chat
 import hub/mattermost/settings as mattermost_settings
 import hub/mattermost/teams_bot
+import hub/media
 import hub/memory_setting
 import hub/message_intake
 import hub/model_meter
@@ -205,8 +206,8 @@ pub type Context {
     airflow: airflow.Servers,
     /// Without one nobody searches the memory records.
     memory_engine: Option(memory.Engine),
-    /// Without one nobody dictates.
-    transcriber: Option(models.Transcriber),
+    /// What is not set up there is not offered.
+    media: media.Media,
     /// How long a question to a person stays open.
     approval_seconds: Int,
     /// The second surface of the personal agent, if it is configured.
@@ -337,7 +338,7 @@ pub fn build(
     }),
     airflow: config.airflow,
     memory_engine: option.map(config.memory, memory_setting.engine(_, db)),
-    transcriber: config.transcriber,
+    media: config.media,
     approval_seconds: config.approval_seconds,
     skill_sources: skill_source.sources(config.skill_hosts),
     mattermost: option.map(config.mattermost, fn(settings) {

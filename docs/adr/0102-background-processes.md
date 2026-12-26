@@ -20,4 +20,5 @@ A `bash` call ends with its command, after ten minutes at most. A server or a lo
 ## Consequences
 - Stop of a turn that started a process stops the sandbox, even if the process has already ended. Files remain.
 - A build longer than the idle time needs the agent to wait for it, or `SANDBOX_IDLE_SECONDS` to be longer.
+- [ADR-0111](0111-wake-on-background-command.md) adds a one-shot wake whose looks count as activity while the agent is away.
 - The files are the sandbox's own: a command can change them, and the limit on the number binds only the tool.

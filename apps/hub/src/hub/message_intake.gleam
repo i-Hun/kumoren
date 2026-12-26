@@ -1,6 +1,7 @@
 //// Stores a message of a person and opens its turn, in one transaction.
 
 import gleam/bit_array
+import gleam/bool
 import gleam/crypto
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -14,6 +15,8 @@ pub type Selection {
   /// Internal automation and installations with just one configured model.
   Operator
   Interactive(requested: Option(String))
+  /// Use the conversation's model. Never open a new conversation.
+  Existing
 }
 
 pub type Choice {
@@ -51,7 +54,14 @@ pub fn accept(
     sandbox_name:,
   ))
   let first = receipt == sessions.Accepted(1)
+  // Acceptance locks or creates the session. Roll back a creation if erasure
+  // won the race, without a separate read before the inbox transaction.
+  use <- bool.guard(
+    first && choice.model == Existing,
+    Error(sessions.UnknownSession),
+  )
   let requested = case choice.model, first, available {
+    Existing, _, _ -> None
     Operator, True, _ -> Some(operator)
     Operator, False, _ -> None
     Interactive(None), True, [only] -> Some(only)

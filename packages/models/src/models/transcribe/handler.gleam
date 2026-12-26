@@ -10,9 +10,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import models/domain
 import models/ports
+import models/transcribe/ogg
 
-/// Bytes in a second of the one format that is taken: WAV, 16 000 samples a
-/// second, mono, 16 bits.
+/// Bytes in a second of the WAV format that is taken, 16 000 samples a
+/// second, mono, 16 bits. Ogg with Opus is priced by the same measure.
 const bytes_a_second = 32_000
 
 /// The header of such a file.
@@ -28,9 +29,28 @@ pub type Transcriber {
     price_version: String,
     /// Microdollars per minute.
     minute_price: Int,
-    /// Sends one WAV file once and gives its text.
+    /// Sends one recording once and gives its text.
     send: fn(BitArray) -> Result(String, ports.Interrupted),
   )
+}
+
+/// The model, the version and the price are held to the rules of a route.
+pub fn priced(
+  model: String,
+  price_version: String,
+  minute_price: Int,
+  send: fn(BitArray) -> Result(String, ports.Interrupted),
+) -> Result(Transcriber, domain.Invalid) {
+  domain.route(
+    name: model,
+    price_version:,
+    input_price: minute_price,
+    output_price: minute_price,
+    max_output_tokens: 1,
+  )
+  |> result.map(fn(_) {
+    Transcriber(model:, price_version:, minute_price:, send:)
+  })
 }
 
 /// Every command is a new request with its own money: there is no replay,
@@ -52,7 +72,8 @@ pub type Heard {
 }
 
 pub type Refusal {
-  /// Not a WAV file of this one format, or one without sound.
+  /// Neither a WAV file of this one format nor Ogg with Opus, or one without
+  /// sound.
   NotARecording
   TooLong
   /// Nothing was sent.
@@ -71,7 +92,10 @@ pub fn handle(
     when: bit_array.byte_size(recording) > byte_limit,
     return: Error(TooLong),
   )
-  use sound <- result.try(sound_bytes(recording))
+  use sound <- result.try(case ogg.is_ogg(recording) {
+    False -> sound_bytes(recording)
+    True -> opus_bytes(recording)
+  })
   let cost = price(sound, transcriber.minute_price)
   use _ <- result.try(
     meter.reserve(ports.Reserve(
@@ -110,6 +134,16 @@ pub fn handle(
     Error(error) -> Some(error)
   }
   Ok(Heard(text:, cost_micro: cost, unsettled:))
+}
+
+/// What a voice message of a chat is: its length as that of a WAV file.
+fn opus_bytes(recording: BitArray) -> Result(Int, Refusal) {
+  use samples <- result.try(
+    ogg.samples(recording) |> result.replace_error(NotARecording),
+  )
+  let sound = ogg.as_sound_bytes(samples, bytes_a_second)
+  use <- bool.guard(sound > byte_limit - header_bytes, Error(TooLong))
+  Ok(sound)
 }
 
 /// The bytes of sound behind the header. The header has to be the plain one of

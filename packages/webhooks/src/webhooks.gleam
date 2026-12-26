@@ -1,6 +1,10 @@
-//// Tells the program of a key that a turn has ended or waits for a person. The
-//// message holds ids and a state; the program reads the rest with its key. It is
-//// tried for a day, and what was missed can be read as a list.
+//// Tells a program that a turn has ended or waits for a person: the program of a
+//// key about the conversations of the key, the one that a person named about all
+//// of theirs. The message holds ids and a state; the program reads the rest with
+//// its key or as the person. It is tried for a day, and what was missed can be
+//// read as a list.
+////
+//// An `owner` is whose address it is: the id of a key, or `person_owner`.
 
 import gleam/bit_array
 import gleam/crypto
@@ -75,10 +79,10 @@ pub type Delivery {
   Missed
 }
 
-/// What a notice tells of: a turn in a conversation of the key, or an attempt at
-/// a card of the board of its team.
+/// What a notice tells of: a turn in a conversation, or an attempt at a card of
+/// the board of the team of a key.
 pub type About {
-  OfTurn(turn_id: String, conversation: String)
+  OfTurn(turn_id: String, conversation: String, team: Option(String))
   OfCard(team: String, task_id: String, revision: Int)
 }
 
@@ -132,18 +136,21 @@ const idle_ms = 1000
 /// How long a program may take to answer. While it does, others wait.
 pub const timeout_ms = 5000
 
+/// Whose address a person has.
+pub const person_owner = domain.person_owner
+
 /// Hosts between commas, such as `hooks.example.com, *.example.org:8443`.
 pub fn read_hosts(setting: String) -> Result(Hosts, HostsError) {
   hosts.read(setting)
 }
 
-/// Sends the notices of a key to this address from now on, also those of the last
+/// Sends the notices of this owner to this address from now on, also those of the last
 /// day that have not arrived. The answer is the new secret, which nobody can ask
 /// for again.
 pub fn turn_on(
   db: pog.Connection,
   settings: Settings,
-  key_id key_id: String,
+  owner owner: String,
   url url: String,
 ) -> Result(String, NotSet) {
   use _host <- result.try(
@@ -157,7 +164,7 @@ pub fn turn_on(
   )
   let salt =
     crypto.strong_random_bytes(16) |> bit_array.base64_url_encode(False)
-  address_postgres.turn_on(db, key_id, url, salt)
+  address_postgres.turn_on(db, owner, url, salt)
   |> result.replace(signature.shown(signature.secret(settings.secret, salt)))
   |> result.map_error(NotStored)
 }
@@ -165,9 +172,9 @@ pub fn turn_on(
 /// A repeat changes nothing. The notices so far can still be read.
 pub fn turn_off(
   db: pog.Connection,
-  key_id key_id: String,
+  owner owner: String,
 ) -> Result(Nil, storage.Failure) {
-  address_postgres.turn_off(db, key_id)
+  address_postgres.turn_off(db, owner)
 }
 
 /// Switches every address off and says how many. For a restore; checks no right.
@@ -178,26 +185,28 @@ pub fn turn_off_every(db: pog.Connection) -> Result(Int, storage.Failure) {
 /// `None` while the program of the key hears nothing.
 pub fn address(
   db: pog.Connection,
-  key_id key_id: String,
+  owner owner: String,
 ) -> Result(Option(Address), storage.Failure) {
-  use found <- result.map(address_postgres.read(db, key_id))
+  use found <- result.map(address_postgres.read(db, owner))
   use address <- option.map(found)
   let address_postgres.Address(url:, failing_since:) = address
   Address(url:, failing_since:)
 }
 
-/// Adds a notice in the transaction of the change that it tells about, if the key
-/// has an address. `conversation` is the name that the program knows.
+/// Adds a notice in the transaction of the change that it tells about, if the
+/// owner has an address. `conversation` is the name that the owner knows.
 pub fn add(
   tx: pog.Connection,
-  key_id key_id: String,
+  owner owner: String,
   turn_id turn_id: String,
   conversation conversation: String,
+  team team: Option(String),
   state state: State,
 ) -> Result(Nil, storage.Failure) {
   let state = domain.state_name(state_to_domain(state))
-  add_postgres.add(tx, key_id, turn_id, conversation, state)
-  |> enqueued(tx, key_id)
+  let team = option.unwrap(team, "")
+  add_postgres.add(tx, owner, turn_id, conversation, state, team)
+  |> enqueued(tx, owner)
 }
 
 /// The same for an attempt at a card: its end, or that its result waits.
@@ -241,17 +250,17 @@ fn enqueued(
 /// number appears after a higher one, so a program can go on where it stopped.
 pub fn after(
   db: pog.Connection,
-  key_id key_id: String,
+  owner owner: String,
   number number: Int,
 ) -> Result(List(Listed), storage.Failure) {
-  use found <- result.map(list_postgres.after(db, key_id, number))
+  use found <- result.map(list_postgres.after(db, owner, number))
   use #(notice, delivery) <- list.map(found)
   Listed(
     number: notice.number,
     event: domain.event_type(notice.about),
     about: case notice.about {
-      domain.Turn(turn_id:, conversation:, ..) ->
-        OfTurn(turn_id:, conversation:)
+      domain.Turn(turn_id:, conversation:, team:, ..) ->
+        OfTurn(turn_id:, conversation:, team:)
       domain.Card(team:, task_id:, revision:, ..) ->
         OfCard(team:, task_id:, revision:)
     },

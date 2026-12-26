@@ -14,6 +14,8 @@ pub type GatewayError {
   /// None came, or not in time. The call may have been sent.
   NoReply
   ReplyNotText
+  /// The status 401, 403 or 429 in place of a reply.
+  TurnedAway(status: Int)
 }
 
 /// The status, the headers with small letters and the body.

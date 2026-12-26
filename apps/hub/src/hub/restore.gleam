@@ -29,6 +29,7 @@ import sessions
 import simplifile
 import skill_hub
 import storage
+import trigger_wakes
 import triggers
 import webhooks
 
@@ -69,6 +70,7 @@ pub type Failure {
   KeysNotRevoked(api_keys.Trouble)
   /// What would start on its own.
   TriggersNotPaused(storage.Failure)
+  WakesNotEnded(storage.Failure)
   /// Those where programs hear of their turns.
   AddressesStillOn(storage.Failure)
   /// Those of people for MCP servers.
@@ -115,6 +117,7 @@ pub fn failure_to_string(failure: Failure) -> String {
     | OperationsNotFinished(failure)
     | PersonKeysNotDeleted(failure)
     | TriggersNotPaused(failure)
+    | WakesNotEnded(failure)
     | NotCommitted(failure) -> string.inspect(failure)
   }
 }
@@ -194,6 +197,9 @@ pub fn restored(
   use paused <- result.try(
     triggers.pause_every(db) |> result.map_error(TriggersNotPaused),
   )
+  use wakes <- result.try(
+    trigger_wakes.restore(db) |> result.map_error(WakesNotEnded),
+  )
   use cancelled <- result.try(
     approvals.cancel_all(db) |> result.map_error(ApprovalsNotCancelled),
   )
@@ -242,6 +248,7 @@ pub fn restored(
     "api keys: " <> int.to_string(program_keys) <> " revoked",
     "notifications: " <> int.to_string(addresses) <> " addresses switched off",
     "triggers: " <> int.to_string(paused) <> " paused",
+    "wakes: " <> int.to_string(wakes) <> " ended",
     "approvals: " <> int.to_string(cancelled) <> " cancelled",
     "turns: " <> int.to_string(ended) <> " ended",
     "sandbox operations: " <> int.to_string(finished) <> " finished",

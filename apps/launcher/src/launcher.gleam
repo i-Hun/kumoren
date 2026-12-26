@@ -101,6 +101,11 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
           work: fn() { sandbox.run(driver, name:, command:, seconds:) },
         )
       },
+      // A look must not replace the hosts of a background process with the
+      // administrator's unrestricted allowance.
+      look: fn(name, command, seconds) {
+        sandbox.run(driver, name:, command:, seconds:)
+      },
       // For any name. A failed probe is no failed operation: not counted.
       ready: fn() { sandbox.state(driver, "ready") |> result.replace(Nil) },
       token: config.token,

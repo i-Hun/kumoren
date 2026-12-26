@@ -4,7 +4,7 @@
 import gleam/int
 import gleam/json.{type Json}
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 
 /// What has become of a turn.
@@ -23,14 +23,21 @@ pub type CardState {
   CardBlocked
 }
 
-/// What a notice tells of. `conversation` is the name that the program gave it,
-/// and `revision` the number of the attempt at the card.
+/// What a notice tells of. `conversation` is the name that its owner knows it
+/// by, `team` the team whose agent a conversation is with, and `revision` the
+/// number of the attempt at the card.
 pub type About {
-  Turn(turn_id: String, conversation: String, state: State)
+  Turn(
+    turn_id: String,
+    conversation: String,
+    team: Option(String),
+    state: State,
+  )
   Card(team: String, task_id: String, revision: Int, state: CardState)
 }
 
-/// A notice of a key. `created_at` is RFC 3339 in UTC.
+/// A notice of an address: that of a key, or of a person. `created_at` is RFC
+/// 3339 in UTC.
 pub type Notice {
   Notice(key_id: String, number: Int, about: About, created_at: String)
 }
@@ -79,7 +86,7 @@ pub fn read_about(stored: Stored) -> Option(About) {
   let turn = fn(state) {
     use turn_id <- option.then(stored.turn_id)
     use conversation <- option.map(stored.conversation)
-    Turn(turn_id:, conversation:, state:)
+    Turn(turn_id:, conversation:, team: stored.team, state:)
   }
   let card = fn(state) {
     use team <- option.then(stored.team)
@@ -102,6 +109,13 @@ pub fn event_type(about: About) -> String {
     Turn(state:, ..) -> "turn." <> state_name(state)
     Card(state:, ..) -> "task." <> card_word(state)
   }
+}
+
+const person_prefix = "person/"
+
+/// Whose address a person has. No key has such an id.
+pub fn person_owner(person_id: String) -> String {
+  person_prefix <> person_id
 }
 
 /// The id of a message, the same at every try, so the program can tell a repeat.
@@ -127,11 +141,17 @@ pub fn body(notice: Notice) -> String {
     #("timestamp", json.string(notice.created_at)),
     #(
       "data",
-      json.object([
-        #("key_id", json.string(notice.key_id)),
-        #("number", json.int(notice.number)),
-        ..subject(notice.about)
-      ]),
+      json.object(
+        list.flatten([
+          // A person's address is not that of a key.
+          case string.starts_with(notice.key_id, person_prefix) {
+            True -> []
+            False -> [#("key_id", json.string(notice.key_id))]
+          },
+          [#("number", json.int(notice.number))],
+          subject(notice.about),
+        ]),
+      ),
     ),
   ])
   |> json.to_string
@@ -139,9 +159,13 @@ pub fn body(notice: Notice) -> String {
 
 fn subject(about: About) -> List(#(String, Json)) {
   case about {
-    Turn(turn_id:, conversation:, ..) -> [
+    Turn(turn_id:, conversation:, team:, ..) -> [
       #("conversation", json.string(conversation)),
       #("turn_id", json.string(turn_id)),
+      ..case team {
+        Some(team) -> [#("team", json.string(team))]
+        None -> []
+      }
     ]
     Card(team:, task_id:, revision:, ..) -> [
       #("team", json.string(team)),

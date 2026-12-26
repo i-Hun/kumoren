@@ -98,7 +98,7 @@ pub type Tool {
     /// What of an answer the model may see.
     output: Output,
     mode: Mode,
-    /// The argument that is an address which the tool opens. Without a person's yes
+    /// The argument that is an address, or a list of one, which the tool opens. Without a person's yes
     /// it is only one that they wrote or that this server showed (`mcp_calls`).
     opens: Option(String),
     /// How many calls one turn may make without a person's yes.

@@ -1,5 +1,6 @@
 """The REST interface of GitHub, as much of it as the MCP server of GitHub asks for
-to read a repository of two files, push a branch of its own and open a pull request.
+to read a repository of two files, push a branch of its own, open a pull request and
+comment on one.
 In WireMock. The MCP server itself is the real one (compose.yaml)."""
 
 import base64
@@ -13,6 +14,7 @@ OWNER, NAME = "shop", "prices"
 REPOSITORY = f"/api/v3/repos/{OWNER}/{NAME}"
 HEAD, TREE, NEW_TREE, COMMIT = "a" * 40, "c" * 40, "d" * 40, "e" * 40
 BRANCH = "fix-total"
+COMMENT = "http://code/pull/7#issuecomment-1"
 
 
 def blob(text):
@@ -55,6 +57,7 @@ def stubs():
         stub("POST", "/git/commits", {"sha": COMMIT}, 201),
         stub("PATCH", f"/git/refs/heads/{BRANCH}", ref(BRANCH, COMMIT)),
         stub("POST", "/pulls", {"id": 1, "number": 7, "html_url": "http://code/pull/7"}, 201),
+        stub("POST", "/issues/7/comments", {"id": 1, "html_url": COMMENT}, 201),
     ]
 
 

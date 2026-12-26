@@ -46,6 +46,7 @@ import hub/team_board/settle
 import hub/traces/exporter
 import hub/trigger_loop
 import hub/turn_events/watcher
+import hub/wake_loop
 import hub/webhook/post
 import jobs
 import metrics
@@ -165,11 +166,12 @@ fn failure_to_string(failure: Failure) -> String {
     UnknownCommand ->
       "usage: gleam run -- replay TURN_ID | people | administrator ID | disable ID | enable ID"
       <> " | erase ID | team ADMIN_ID NAME PERSON_ID | spend [turns] | limits"
-      <> " | limit person ID MICRO|none | limit team NAME MICRO|none"
+      <> " | limit person ID MICRO|none [day|month]"
+      <> " | limit team NAME MICRO|none [day|month]"
       <> " | server ..."
       <> " | settle REQUEST_ID MODEL INPUT_TOKENS OUTPUT_TOKENS COST_MICRO | audit [AFTER_ID]"
       <> " | sandboxes | objects | bucket | maintenance | rights-now | restored RIGHTS_FILE | restored --without-rights"
-      <> " | rebuild-memory-index | import FILE"
+      <> " | rebuild-memory-index | import FILE | import-hermes PERSON_ID FILE"
     UnknownServerCommand -> "usage: gleam run -- " <> mcp_operator.usage
     SettingMissing(error) -> config.describe(error)
     InvalidDatabaseUrl -> "invalid DATABASE_URL"
@@ -302,7 +304,7 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
           None -> tree
         }
       }
-      let reaper = fn(tree) {
+      let sandboxes = fn(tree) {
         case config.launcher {
           Some(launcher) ->
             supervisor.add(
@@ -312,6 +314,7 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
                 sandbox_reaper.launcher(launcher.url, launcher.token),
               ),
             )
+            |> supervisor.add(wake_loop.supervised(context, launcher))
           None -> tree
         }
       }
@@ -354,7 +357,7 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
         |> supervisor.add(settle.supervised(context))
         |> supervisor.add(goal_loop.supervised(context))
         |> supervisor.add(trigger_loop.supervised(context))
-        |> reaper
+        |> sandboxes
         |> indexer
         // Start the gateway before the HTTP server can report the hub ready.
         |> list.fold(gateway, _, supervisor.add)

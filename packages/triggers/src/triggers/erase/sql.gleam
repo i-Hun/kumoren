@@ -22,6 +22,8 @@ pub fn erase_of_person(
 with runs as (
   delete from triggers.run r using triggers.trigger t
   where r.trigger_id = t.id and t.person_id = $1
+), wakes as (
+  delete from triggers.wake where person_id = $1
 )
 delete from triggers.trigger where person_id = $1;
 "
@@ -31,7 +33,7 @@ delete from triggers.trigger where person_id = $1;
   |> pog.execute(db)
 }
 
-/// What was sent into these conversations by runs, and the events behind it.
+/// These conversations' wakes, run messages and the events behind them.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -42,7 +44,10 @@ pub fn erase_run_texts(
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
-  "-- What was sent into these conversations by runs, and the events behind it.
+  "-- These conversations' wakes, run messages and the events behind them.
+with wakes as (
+  delete from triggers.wake where session_id = any($1::text[])
+)
 update triggers.run
 set event = null, message = null
 where session_id = any($1::text[]);

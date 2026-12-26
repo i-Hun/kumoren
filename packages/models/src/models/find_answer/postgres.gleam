@@ -44,9 +44,28 @@ pub fn find(
             read_tokens: row.cached_input_tokens,
             write_tokens: row.cache_write_tokens,
           ),
+          input_bytes: row.input_bytes,
+          route: row.route,
         )),
       )
     _ -> Error(ports.AnswersFailed(detail: "expected at most one answer"))
+  }
+}
+
+/// The provider's token count and the size of the newest measured input that
+/// `model` answered under one of `request_ids`, where
+/// `model` is the route.
+pub fn last_input(
+  db: pog.Connection,
+  request_ids: List(String),
+  model: String,
+) -> Result(Option(#(Int, Int)), storage.Failure) {
+  use found <- result.map(
+    sql.last_input(db, request_ids, model) |> result.map_error(storage.failure),
+  )
+  case found.rows {
+    [row, ..] -> Some(#(row.input_tokens, row.input_bytes))
+    [] -> None
   }
 }
 

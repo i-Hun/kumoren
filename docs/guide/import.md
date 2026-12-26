@@ -58,3 +58,23 @@ All sections are optional. A field or section that is not here is refused.
 - A conversation without `team` is with the personal agent. `name` is optional: the bot of Mattermost continues the one named `mattermost`, if the person has none of that name yet. A message needs its answer. Follow-ups use the model in `KUMONREN_MODEL`.
 - `status` of a task is `open`, `done` or `cancelled`. `assignee` is an id of `people` or `agent`.
 - `scope` of a skill is `company`, `team/NAME` or `personal`, the author's own. It arrives as a draft and passes the usual check and review.
+
+## From Hermes Agent
+
+`import-hermes` takes what Hermes exports, for one person here. An id comes from `hub people`, or `local` without company sign-in. The person has to be here already.
+
+```sh
+hermes profile export NAME -o NAME.tar.gz   # on the computer with Hermes
+hermes sessions export sessions.jsonl
+
+hub import-hermes PERSON_ID /dev/stdin < NAME.tar.gz
+hub import-hermes PERSON_ID /dev/stdin < sessions.jsonl
+```
+
+- **Skills** that the person or their agent made arrive as their own drafts and pass the usual check and review. Scripts are left out. The skills that come with Hermes are not taken.
+- **Memory:** each entry of `MEMORY.md` and `USER.md` becomes a record of the person.
+- **Conversations:** each session with the personal agent, a turn from a message of the person to their next one. Calls of tools, their results and reasoning are not taken. `KUMONREN_MODEL` answers further messages.
+- **Not taken:** `SOUL.md` (write what should hold on the page **Your instructions**), scheduled jobs, settings and keys.
+
+The report, the single transaction and a later export that adds what is new are as above.
+

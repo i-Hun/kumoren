@@ -27,6 +27,7 @@ import rights
 import sessions
 import simplifile
 import storage
+import trigger_wakes
 import webhooks
 
 fn rights_file(text: String) -> String {
@@ -113,6 +114,13 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
       ),
     )
 
+  // Both a command still watched and a message awaiting delivery.
+  let wake = support.fresh("wake")
+  let fired = support.fresh("wake")
+  let assert Ok(Nil) = trigger_wakes.add(db, wake, ann, waiting, ann, 1, "")
+  let assert Ok(Nil) = trigger_wakes.add(db, fired, bob, busy, bob, 2, "")
+  let assert Ok(Some(_)) = trigger_wakes.fire(db, fired, "ready")
+
   // An approved yes that nobody used, and an open question.
   let asked = approvals.postgres(db)
   let #(approved, open) = #(support.fresh("r"), support.fresh("r"))
@@ -158,7 +166,7 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
   let key = key_support.key(context, people.local_user.id)
   let hooks = webhook_support.settings("hooks.example.com")
   let assert Ok(_) =
-    webhooks.turn_on(db, hooks, key_id: key.id, url: webhook_support.url)
+    webhooks.turn_on(db, hooks, owner: key.id, url: webhook_support.url)
 
   // Since the backup: Ann left the team and Bob was disabled.
   let newer =
@@ -173,12 +181,13 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
   let assert Ok(report) = operator.run(db, Restored(Some(file)))
   assert string.contains(report, "2 roles withdrawn or lowered")
   assert string.contains(report, "1 people disabled")
+  assert trigger_wakes.open(db) == Ok([])
   let disabled = log.named(log.after(db, start), "person.disabled")
   assert log.who(log.targeting(disabled, "person/" <> bob))
     == [#("person.disabled", audit.Installation, None, audit.Done)]
 
   assert api_keys.admit(db, secret: key.secret) == Error(api_keys.KeyRevoked)
-  assert webhooks.address(db, key_id: key.id) == Ok(None)
+  assert webhooks.address(db, owner: key.id) == Ok(None)
   assert people.resume_session(persons, None, cookie:, unattended: False)
     == Error(people.NotSignedIn)
   assert people.is_active(persons, person_id: ann) == Ok(False)
@@ -219,6 +228,7 @@ pub fn a_restored_database_is_safe_to_run_test() -> Nil {
       <> "api keys: 0 revoked\n"
       <> "notifications: 0 addresses switched off\n"
       <> "triggers: 0 paused\n"
+      <> "wakes: 0 ended\n"
       <> "approvals: 0 cancelled\n"
       <> "turns: 0 ended\n"
       <> "sandbox operations: 0 finished\n"

@@ -45,8 +45,8 @@ pub fn personal_claim_only_grants_the_local_sandbox_test() -> Nil {
   let #(_, body) = support.open_and_claim(ctx, support.fresh("s"))
   let signed = grant(ctx, body)
   assert signed.agent == "personal"
-  assert signed.tools == ["ask", "schedule"]
-  assert string.contains(body, "\"tools\":[\"ask\",\"schedule\"]")
+  assert signed.tools == ["ask", "schedule", "wake"]
+  assert string.contains(body, "\"tools\":[\"ask\",\"schedule\",\"wake\"]")
   assert !string.contains(body, secret)
   let field = fn(name) {
     json.parse(body, decode.at(["sandbox", name], decode.string))

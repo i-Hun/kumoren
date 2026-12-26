@@ -160,6 +160,7 @@ pub fn a_claim_grants_the_sandbox_of_the_turn_only_test() -> Nil {
   assert string.contains(body, "\"name\":\"" <> sandbox <> "\"")
   assert string.contains(body, "\"key\":\"" <> key <> "\"")
   assert string.contains(body, "\"home\":\"one_turn\"")
+  assert !string.contains(body, "\"wake\"")
   assert !string.contains(body, "\"name\":\"local\"")
   let assert #(200, read) = look(ctx, path(team, name))
   assert string.contains(read, turn)

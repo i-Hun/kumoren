@@ -267,6 +267,91 @@ values ($1, 'model-1', 10, 20, $2);
   |> pog.execute(db)
 }
 
+/// A reservation of $5 microdollars that was made $4 days ago, as the hub would
+/// have left it: not sent yet and held by the budget.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_past_reservation(
+  db: pog.Connection,
+  arg_1: String,
+  arg_2: String,
+  account: String,
+  arg_4: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- A reservation of $5 microdollars that was made $4 days ago, as the hub would
+-- have left it: not sent yet and held by the budget.
+with held as (
+  update usage.budget
+  set reserved_micro = reserved_micro + $5::bigint
+  where account = $3 and period = 'all'
+  returning account
+)
+insert into usage.reservation (
+  request_id, turn_id, account, period, route, request_digest, price_version,
+  maximum_micro, state, created_at
+)
+select
+  $1, $2, held.account, 'all', 'chat', 'sha256:past', 'v1', $5::bigint,
+  'reserved', now() - make_interval(days => $4::int)
+from held;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.text(account))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Runs the `insert_past_share` query
+/// defined in `./test/usage/sql/insert_past_share.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_past_share(
+  db: pog.Connection,
+  arg_1: String,
+  arg_2: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "insert into usage.share (request_id, account) values ($1, $2);
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A test puts a request into an earlier day: the turn comes first.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_past_turn(
+  db: pog.Connection,
+  arg_1: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- A test puts a request into an earlier day: the turn comes first.
+insert into usage.turn (turn_id) values ($1);
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `is_on_disk` query
 /// defined in `./test/usage/sql/is_on_disk.sql`.
 ///
@@ -383,6 +468,50 @@ select
   |> pog.query
   |> pog.parameter(pog.text(t_account))
   |> pog.parameter(pog.text(t_period))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `read_window_total` query
+/// defined in `./test/usage/sql/read_window_total.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ReadWindowTotalRow {
+  ReadWindowTotalRow(used_micro: Int)
+}
+
+/// The total of one share in the window of $3 days ago: 'day' or 'month'.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn read_window_total(
+  db: pog.Connection,
+  t_account: String,
+  arg_2: String,
+  arg_3: Int,
+) -> Result(pog.Returned(ReadWindowTotalRow), pog.QueryError) {
+  let decoder = {
+    use used_micro <- decode.field(0, decode.int)
+    decode.success(ReadWindowTotalRow(used_micro:))
+  }
+
+  "-- The total of one share in the window of $3 days ago: 'day' or 'month'.
+select coalesce((
+  select t.used_micro
+  from usage.share_total t
+  where t.account = $1
+    and t.period = usage.window_key(
+      $2, 'all', now() - make_interval(days => $3::int)
+    )
+), 0)::bigint as used_micro;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(t_account))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

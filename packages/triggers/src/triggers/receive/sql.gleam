@@ -47,6 +47,8 @@ pub type FindHookRow {
     check_kind: Option(String),
     check_header: String,
     salt: Option(String),
+    only_field: String,
+    only_values: List(String),
     paused: Bool,
     waiting: Int,
   )
@@ -65,12 +67,16 @@ pub fn find_hook(
     use check_kind <- decode.field(0, decode.optional(decode.string))
     use check_header <- decode.field(1, decode.string)
     use salt <- decode.field(2, decode.optional(decode.string))
-    use paused <- decode.field(3, decode.bool)
-    use waiting <- decode.field(4, decode.int)
+    use only_field <- decode.field(3, decode.string)
+    use only_values <- decode.field(4, decode.list(decode.string))
+    use paused <- decode.field(5, decode.bool)
+    use waiting <- decode.field(6, decode.int)
     decode.success(FindHookRow(
       check_kind:,
       check_header:,
       salt:,
+      only_field:,
+      only_values:,
       paused:,
       waiting:,
     ))
@@ -81,6 +87,8 @@ select
   t.check_kind,
   coalesce(t.check_header, '') as check_header,
   t.salt,
+  coalesce(t.only_field, '') as only_field,
+  coalesce(t.only_values, '{}') as only_values,
   t.paused,
   (
     select count(*) from triggers.run r

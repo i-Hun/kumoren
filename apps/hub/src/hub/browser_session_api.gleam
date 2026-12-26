@@ -88,7 +88,8 @@ pub fn me(context: Context, caller: Caller) -> Response {
           #("form_key", json.nullable(form_key, json.string)),
           #("administrator", json.bool(administrator)),
           // Without it there is no button to dictate.
-          #("dictation", json.bool(option.is_some(context.transcriber))),
+          #("dictation", json.bool(option.is_some(context.media.transcriber))),
+          #("speech", json.bool(option.is_some(context.media.speaker))),
         ],
         200,
       )

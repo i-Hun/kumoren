@@ -510,6 +510,45 @@ order by sequence;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `previous_turn` query
+/// defined in `./src/sessions/sql/previous_turn.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type PreviousTurnRow {
+  PreviousTurnRow(turn_id: String)
+}
+
+/// The newest done turn of the session before the message of this one.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn previous_turn(
+  db: pog.Connection,
+  active_turn_id: String,
+) -> Result(pog.Returned(PreviousTurnRow), pog.QueryError) {
+  let decoder = {
+    use turn_id <- decode.field(0, decode.string)
+    decode.success(PreviousTurnRow(turn_id:))
+  }
+
+  "-- The newest done turn of the session before the message of this one.
+select previous.turn_id
+from sessions.turn active
+join sessions.turn previous on previous.session_id = active.session_id
+where active.turn_id = $1 and previous.state = 'done'
+  and previous.message_sequence < active.message_sequence
+order by previous.message_sequence desc
+limit 1;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(active_turn_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `read_turn` query
 /// defined in `./src/sessions/sql/read_turn.sql`.
 ///

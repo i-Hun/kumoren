@@ -19,6 +19,8 @@ pub type NoKey {
   NotConnected(server: String)
   /// It is there and does not open, or its server is broken.
   Unusable
+  /// It stays in the secret store of the company, which does not answer.
+  StoreAway
 }
 
 /// For the model.
@@ -27,6 +29,8 @@ pub fn no_key_to_string(why: NoKey) -> String {
     NotConnected(server:) -> "not sent: it works after " <> connect(server)
     Unusable ->
       "not sent: the key of this server cannot be used, and only who runs Kumonren can change that"
+    StoreAway ->
+      "not sent: the secret store that holds the key of this server does not answer, try again later"
   }
 }
 
@@ -47,6 +51,10 @@ pub fn with(
       next(Error(NotConnected(tool.server)))
     Error(refusal) if refusal == mcp_hub.CatalogUnavailable ->
       reply.problem("try_again", 503)
+    Error(refusal) if refusal == mcp_hub.SecretStoreUnavailable -> {
+      wisp.log_error("mcp key: the secret store does not answer")
+      next(Error(StoreAway))
+    }
     Error(refusal) -> {
       wisp.log_error("mcp key: " <> string.inspect(refusal))
       next(Error(Unusable))

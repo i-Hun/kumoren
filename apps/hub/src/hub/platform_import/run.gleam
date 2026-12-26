@@ -50,6 +50,10 @@ pub type Failure {
   ModelNotSet
   Broken(Stopped)
   Unexplained(report.Unexplained)
+  /// Of an export of Hermes, whose person the operator names.
+  UnknownPerson(id: String)
+  /// The export of Hermes is not one, with why.
+  BadExport(reason: String)
 }
 
 /// Reads the file and the settings, imports and gives the report.
@@ -205,6 +209,8 @@ pub fn failure_to_string(failure: Failure) -> String {
     BadSetting(name:) -> name <> " has an invalid value"
     ModelNotSet -> "KUMONREN_MODEL is not set"
     Broken(part.Stopped(detail:)) -> detail
+    UnknownPerson(id:) -> "there is no person " <> string.inspect(id)
+    BadExport(reason:) -> "not an export of Hermes: " <> reason
     Unexplained(report.Unexplained(section:, in_file:, accounted:)) ->
       "the report does not add up: "
       <> section

@@ -11,6 +11,7 @@ import gleam/string
 import models/domain
 import models/outbound
 import models/ports
+import models/transcribe/ogg
 
 /// A longer answer is no text of five minutes.
 const answer_limit = 1_000_000
@@ -59,6 +60,10 @@ fn send(
 }
 
 fn form(boundary: String, model: String, recording: BitArray) -> BitArray {
+  let #(name, kind) = case ogg.is_ogg(recording) {
+    True -> #("recording.ogg", "audio/ogg")
+    False -> #("recording.wav", "audio/wav")
+  }
   let part = fn(headers: String) {
     "--"
     <> boundary
@@ -70,7 +75,7 @@ fn form(boundary: String, model: String, recording: BitArray) -> BitArray {
     <<part("name=\"model\""):utf8, model:utf8, "\r\n":utf8>>,
     <<
       part(
-        "name=\"file\"; filename=\"recording.wav\"\r\nContent-Type: audio/wav",
+        "name=\"file\"; filename=\"" <> name <> "\"\r\nContent-Type: " <> kind,
       ):utf8,
     >>,
     recording,

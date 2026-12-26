@@ -1,5 +1,6 @@
 //// What the hub answers the engine about one `send` call that no longer waits.
 
+import gleam/int
 import gleam/json
 import hub/reply
 import wisp.{type Response}
@@ -10,6 +11,13 @@ pub const unknown_text =
 /// The result of the call, which the model reads.
 pub fn done(text: String) -> Response {
   answered("done", text)
+}
+
+/// What the model reads when a server said no with this HTTP status.
+pub fn rejected(status: Int) -> String {
+  "not done: the answer was HTTP "
+  <> int.to_string(status)
+  <> " and no result. The server of this tool refused the call: a key that is missing or wrong, too many calls, or a block of this installation's address. Tell the person, so that whoever runs the installation can fix it"
 }
 
 /// The engine may make the calls of the list now, each as a call of its own. Those

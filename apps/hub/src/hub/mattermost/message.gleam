@@ -9,6 +9,7 @@ import gleam/string
 import hub/context.{type Context, type Mattermost}
 import hub/mattermost/attachments
 import hub/mattermost/log
+import hub/mattermost/voice
 import hub/message_intake
 import hub/stored_model
 import mattermost.{type Post}
@@ -49,13 +50,13 @@ fn submit(
   person: String,
   requested: Option(String),
 ) -> Result(Outcome, log.Postponed) {
-  use received <- result.try(attachments.receive(
-    context,
-    bot,
-    post,
-    session_id,
-    person,
-  ))
+  use heard <- result.try(voice.hear(context, bot, post, person))
+  use received <- result.try(case heard {
+    voice.Words(text:) -> Ok(attachments.Received(text))
+    voice.Refused(reason:) -> Ok(attachments.Refused(reason))
+    voice.NotVoice ->
+      attachments.receive(context, bot, post, session_id, person)
+  })
   case received {
     attachments.Refused(reason:) -> Ok(Refused(reason))
     attachments.Received(text:) -> {

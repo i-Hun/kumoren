@@ -15,6 +15,8 @@ export const useSessionStore = defineStore('session', () => {
   const administrator = ref(false)
   /** Whether the hub writes down recordings. */
   const dictation = ref(false)
+  /** Whether the hub reads a text aloud. */
+  const speech = ref(false)
   const formKey = ref<string | null>(null)
   const way = ref<SignInWay | null>(null)
   const problem = ref<string | null>(null)
@@ -43,6 +45,7 @@ export const useSessionStore = defineStore('session', () => {
     form_key: string | null
     administrator: boolean
     dictation?: boolean
+    speech?: boolean
   }) {
     // What somebody else has written here is not for this person.
     if (pagesOf.value !== null && pagesOf.value !== me.person.id) forget()
@@ -50,6 +53,7 @@ export const useSessionStore = defineStore('session', () => {
     person.value = me.person
     administrator.value = me.administrator
     dictation.value = me.dictation === true
+    speech.value = me.speech === true
     formKey.value = me.form_key
     problem.value = null
     status.value = 'in'
@@ -102,6 +106,7 @@ export const useSessionStore = defineStore('session', () => {
     person,
     administrator,
     dictation,
+    speech,
     pagesOf,
     formKey,
     way,

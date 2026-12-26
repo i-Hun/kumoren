@@ -231,5 +231,6 @@ echo "ok: the engine has no launcher token"
 ( . ../agent-smoke.sh )
 ( . ./no-sandbox-smoke.sh )
 ( . ./mcp-smoke.sh )
+( . ./web-smoke.sh )
 ./metrics-smoke.sh
 echo "kind smoke: ok"

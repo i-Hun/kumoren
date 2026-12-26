@@ -15,7 +15,7 @@ fn store(hook: Hook) -> handler.Store(String) {
 }
 
 fn hook(check: domain.Check) -> Hook {
-  Hook(check:, salt:, paused: False, waiting: 0)
+  Hook(check:, only: None, salt:, paused: False, waiting: 0)
 }
 
 fn send(
@@ -94,5 +94,44 @@ pub fn what_passes_the_check_may_still_be_refused_test() -> Nil {
     == Error(handler.NotText)
   let nobody = Store(..store(hook), find: fn(_) { Ok(None) })
   assert handler.handle(nobody, master, event, now: 1)
+    == Error(handler.Unauthorized)
+}
+
+/// A pull request that was opened or given new commits, and nothing else of it.
+fn reviews() -> Hook {
+  let only = domain.Only("pull.action", ["opened", "synchronize"])
+  Hook(..hook(domain.Token("x-token")), only: Some(only))
+}
+
+fn narrowed(
+  body: String,
+) -> Result(handler.Received, handler.NotReceived(String)) {
+  let token = handler.secret(master, salt)
+  send(reviews(), [#("x-token", token)], body)
+}
+
+pub fn a_narrowed_trigger_takes_only_the_events_with_its_values_test() -> Nil {
+  assert narrowed("{\"pull\":{\"action\":\"opened\"}}") == Ok(handler.Accepted)
+  assert narrowed("{\"pull\":{\"action\":\"closed\"}}") == Ok(handler.Ignored)
+  // Another event of the same program has no such field.
+  assert narrowed("{\"action\":\"opened\"}") == Ok(handler.Ignored)
+  assert narrowed("{\"pull\":\"opened\"}") == Ok(handler.Ignored)
+  assert narrowed("action=opened") == Error(handler.NotJson)
+}
+
+pub fn a_filter_reads_numbers_and_truth_values_as_json_writes_them_test() -> Nil {
+  let token = handler.secret(master, salt)
+  let of = fn(field, value, body) {
+    let only = Some(domain.Only(field, [value]))
+    let hook = Hook(..hook(domain.Token("x-token")), only:)
+    send(hook, [#("x-token", token)], body)
+  }
+  assert of("n", "7", "{\"n\":7}") == Ok(handler.Accepted)
+  assert of("draft", "false", "{\"draft\":false}") == Ok(handler.Accepted)
+  assert of("draft", "false", "{\"draft\":true}") == Ok(handler.Ignored)
+}
+
+pub fn an_event_that_is_left_out_needs_the_secret_all_the_same_test() -> Nil {
+  assert send(reviews(), [#("x-token", "guess")], "{}")
     == Error(handler.Unauthorized)
 }

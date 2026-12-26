@@ -16,6 +16,7 @@ import hub/mattermost/attachments
 import hub/mattermost/confirm
 import hub/mattermost/log
 import hub/mattermost/question
+import hub/mattermost/voice
 import mattermost.{type Message}
 import questions
 import sessions
@@ -54,8 +55,8 @@ fn one(
       case
         list.find(entries, fn(entry) { entry.sequence == message.sequence })
       {
-        Ok(sessions.Entry(turn: Some(turn), ..)) ->
-          turn_state(context, bot, message, turn)
+        Ok(sessions.Entry(turn: Some(turn), text:, ..)) ->
+          turn_state(context, bot, message, turn, voice.was_spoken(text))
         // It became a correction of a running turn.
         Ok(sessions.Entry(turn: None, correction: Some(sessions.Read), ..)) ->
           done(bot, message)
@@ -97,11 +98,19 @@ fn turn_state(
   bot: Mattermost,
   message: Message,
   turn: sessions.Turn,
+  spoken: Bool,
 ) -> Result(Nil, log.Postponed) {
   let finish = fn(text) { finish(context, bot, message, turn.turn_id, text) }
   case turn.state {
-    sessions.Done(answer:, private_draft:) ->
-      finish(answered(bot.api.surface, answer, private_draft))
+    sessions.Done(answer:, private_draft:) -> {
+      let text = answered(bot.api.surface, answer, private_draft)
+      use Nil <- result.map(finish(text))
+      use <- bool.guard(!spoken, Nil)
+      let said = answer.personal(answer) |> result.unwrap(answer)
+      voice.answer(context, bot, message, turn.turn_id, said, fn() {
+        still_theirs(context, bot, message) == Ok(True)
+      })
+    }
     sessions.Stopped -> finish("stopped")
     sessions.Failed(code:) -> finish("failed: " <> code)
     sessions.Waiting -> card(context, bot, message, turn.turn_id)

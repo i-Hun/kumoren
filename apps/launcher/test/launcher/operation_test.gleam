@@ -145,6 +145,7 @@ fn context(events: Subject(Event), admit: Int, finish: Int) -> Context {
     remove: fn(_) { driver(events, "remove", Nil) },
     state: fn(_) { driver(events, "state", sandbox.Running) },
     run: fn(_, _, _, _) { driver(events, "command", output) },
+    look: fn(_, _, _) { driver(events, "look", output) },
     ready: fn() { driver(events, "state", Nil) },
   )
 }

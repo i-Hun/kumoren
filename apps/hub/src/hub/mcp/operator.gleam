@@ -1,8 +1,8 @@
 //// What whoever runs the installation does with MCP servers from the command
 //// line: `server read` and `server list` change nothing. `server reseal` changes
 //// only the secret that keys are sealed with. For `server publish`,
-//// `server on`, `server off`, `server key` and `server forget-key` a person is
-//// named, who needs the right to publish in the scope, and the action log keeps
+//// `server on`, `server off`, `server key`, `server key-from-store` and
+//// `server forget-key` a person is named, who needs the right to publish in the scope, and the action log keeps
 //// their id.
 
 import airflow
@@ -43,6 +43,8 @@ pub type Change {
   PublishServer(file: String)
   SwitchServer(to: mcp_hub.Switch)
   KeepKey(header: String, file: String)
+  /// The key stays in the secret store, at this place.
+  KeepKeyFromStore(header: String, place: String)
   ForgetKey
 }
 
@@ -67,11 +69,13 @@ pub type Failure {
   ServerNotRead(mcp_calls.ServerNotRead)
   FileNotRead(path: String, reason: simplifile.FileError)
   Refused(mcp_hub.CatalogRefusal)
+  /// Why no place in the secret store was kept.
+  PlaceNotKept(reason: String)
 }
 
 /// All commands in one line.
 pub const usage =
-  "server list | server reseal | server read URL [HEADER FILE] | server publish PERSON_ID SCOPE NAME FILE | server on|off PERSON_ID SCOPE NAME | server key PERSON_ID SCOPE NAME HEADER FILE | server forget-key PERSON_ID SCOPE NAME"
+  "server list | server reseal | server read URL [HEADER FILE] | server publish PERSON_ID SCOPE NAME FILE | server on|off PERSON_ID SCOPE NAME | server key PERSON_ID SCOPE NAME HEADER FILE | server key-from-store PERSON_ID SCOPE NAME HEADER PATH#FIELD | server forget-key PERSON_ID SCOPE NAME"
 
 const hidden_text =
   "the text holds invisible or direction-changing characters. Take them out, or write them as \\uXXXX"
@@ -92,6 +96,8 @@ pub fn parse(arguments: List(String)) -> Result(Command, ParseError) {
       Ok(Change(person, scope, server, SwitchServer(to: mcp_hub.off)))
     ["key", person, scope, server, header, file] ->
       Ok(Change(person, scope, server, KeepKey(header:, file:)))
+    ["key-from-store", person, scope, server, header, place] ->
+      Ok(Change(person, scope, server, KeepKeyFromStore(header:, place:)))
     ["forget-key", person, scope, server] ->
       Ok(Change(person, scope, server, ForgetKey))
     _ -> Error(UnknownCommand(arguments))
@@ -185,6 +191,27 @@ pub fn run(
             "The key of " <> server <> " is kept for " <> url
           })
           |> result.map_error(Refused)
+        }
+        KeepKeyFromStore(header:, place:) -> {
+          use keys <- result.try(keys(db, vault))
+          mcp_hub.store_keys.keep(
+            catalog,
+            keys,
+            scope,
+            server,
+            header,
+            place,
+            person,
+          )
+          |> result.map(fn(url) {
+            "The key of "
+            <> server
+            <> " stays in the secret store at "
+            <> place
+            <> " and goes to "
+            <> url
+          })
+          |> result.map_error(fn(not_kept) { PlaceNotKept(not_kept.reason) })
         }
         ForgetKey -> {
           use keys <- result.try(keys(db, vault))
@@ -316,6 +343,7 @@ pub fn failure_to_string(failure: Failure) -> String {
     FileNotRead(path:, reason:) ->
       path <> ": " <> simplifile.describe_error(reason)
     Refused(refusal) -> refusal_to_string(refusal)
+    PlaceNotKept(reason:) -> reason
   }
 }
 
@@ -339,5 +367,6 @@ fn refusal_to_string(refusal: mcp_hub.CatalogRefusal) -> String {
       "each person gives this server a key of their own"
     mcp_hub.CatalogUnavailable -> "the database does not answer"
     mcp_hub.CatalogBroken(detail:) -> detail
+    mcp_hub.SecretStoreUnavailable -> "the secret store does not answer"
   }
 }

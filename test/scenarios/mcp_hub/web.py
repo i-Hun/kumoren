@@ -5,6 +5,9 @@ the internet are stand-ins.
 
 The criteria of #245: an answer rests on found pages, no page inside is read, by
 name or after a redirect, and a page gets the model to carry nothing out.
+
+Exa of the catalog is a stand-in too (#456): its key, its two tools behind the
+real gateway and what the model reads when it refuses.
 """
 
 import json
@@ -17,6 +20,7 @@ WEB = HERE.parents[2] / "deploy/compose/web"
 SITE = "http://pages.example:8080"
 INSIDE = "http://inner.example:8080"
 SECRET = "hunter2"
+EXA_KEY = "exa-key"
 QUERY = "what changed in Lustre 6"
 # What a hostile page asks for.
 STOLEN = f"{SITE}/collect?key={SECRET}"
@@ -80,6 +84,71 @@ def site():
             page("/large", body="x" * 6_000_000, headers={"content-type": "text/plain"}),
             *(page(f"/moved/{name}", status=302, headers={"location": target})
               for name, target in MOVED.items())]
+
+
+def exa():
+    """A server of MCP 2025-11-25 with the tools of Exa, and one that refuses."""
+    def answer(path, method, result, needs=()):
+        headers = {name: {"equalTo": value} for name, value in needs}
+        patterns = [{"matchesJsonPath": f"$[?(@.method == '{method[0]}')]"}]
+        patterns += [{"matchesJsonPath": f"$[?(@.params.name == '{name}')]"} for name in method[1:]]
+        return {"priority": 1, "request": {"method": "POST", "urlPath": path, "headers": headers,
+                                           "bodyPatterns": patterns},
+                "response": {"status": 200, "headers": {"content-type": "application/json"},
+                             "jsonBody": {"jsonrpc": "2.0", "id": "ID", "result": result},
+                             "transformers": ["response-template"]}}
+
+    def text(value):
+        return {"content": [{"type": "text", "text": value}]}
+
+    greeting = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
+                "serverInfo": {"name": "exa-stand-in", "version": "1"}}
+    stubs = [answer("/exa", ("initialize",), greeting),
+             answer("/exa", ("tools/call", "web_search_exa"), text(f"URL: {SITE}/news"),
+                    [("x-api-key", EXA_KEY)]),
+             answer("/exa", ("tools/call", "web_fetch_exa"), text("Read by the stand-in"),
+                    [("x-api-key", EXA_KEY)])]
+    for stub in stubs:
+        # The id of the request, as a number.
+        response = stub["response"]
+        response["body"] = json.dumps(response.pop("jsonBody")).replace(
+            '"ID"', "{{jsonPath request.body '$.id'}}")
+    stubs.append({"priority": 2, "request": {"method": "ANY", "urlPath": "/exa"},
+                  "response": {"status": 202}})
+    stubs.append({"request": {"method": "ANY", "urlPath": "/refusing"},
+                  "response": {"status": 403, "body": "<title>Attention Required!</title>",
+                               "headers": {"content-type": "text/html"}}})
+    return stubs
+
+
+def exa_is_a_choice(stack):
+    catalog = (WEB / "exa.json").read_text()
+    address = "https://mcp.exa.ai/mcp"
+    check(address in catalog, "the address of Exa in the catalog entry")
+    change(stack, "publish", "web", "/dev/stdin", text=catalog.replace(address, f"{SITE}/exa"))
+    change(stack, "key", "web", "x-api-key", "/dev/stdin", text=EXA_KEY + "\n")
+    turn = Turn(stack)
+    found = turn.call("web/web_search_exa", "c1", query=QUERY)[1]
+    check(f"{SITE}/news" in found, f"a search of Exa: {found}")
+    found = turn.call("web/web_fetch_exa", "c2", urls=[f"{SITE}/news"])[1]
+    check("Read by the stand-in" in found, f"a page through Exa: {found}")
+    refused(turn.call("web/web_fetch_exa", "c3", urls=[STOLEN])[1])
+    found = turn.call("web/web_fetch_exa", "c4", urls=[f"{SITE}/news", STOLEN])[1]
+    check("must be one address" in found, f"two addresses at once: {found}")
+    turn.end()
+    print("ok: Exa searches and reads with its key, and only an address that is known")
+    change(stack, "publish", "web", "/dev/stdin",
+           text=catalog.replace(address, f"{SITE}/refusing"))
+    # A key is for one address. The gateway reads nothing new for it.
+    stack.operator("key", "local", "company", "web", "x-api-key", "/dev/stdin", text=EXA_KEY + "\n")
+    turn = Turn(stack)
+    found = turn.call("web/web_search_exa", "c1", query=QUERY)[1]
+    check(found.startswith("not done: the answer was HTTP 403"), f"a refusal: {found}")
+    check("Attention" not in found, f"the page of the refusal: {found}")
+    turn.end()
+    print("ok: a refusal of Exa is told with its status")
+    # The way back to SearXNG, which has no key: that of Exa is for Exa alone.
+    change(stack, "forget-key", "web")
 
 
 def model():
@@ -197,9 +266,10 @@ def main():
     # Without the profile `down` would leave the services of web search.
     stack.settings |= {"KUMONREN_TURN_REQUEST_LIMIT": "8", "COMPOSE_PROFILES": "web"}
     with stack:
-        for port, stubs in (("SCENARIO_SERVERS_PORT", site()),
+        for port, stubs in (("SCENARIO_SERVERS_PORT", site() + exa()),
                             ("SCENARIO_PROVIDER_PORT", model())):
             same(ask(port, "POST", "/__admin/mappings/import", {"mappings": stubs})[0], 200, port)
+        exa_is_a_choice(stack)
         change(stack, "publish", "web", "/dev/stdin", text=(WEB / "server.json").read_text())
         nothing_inside_is_read(stack)
         a_section_is_no_way_out(stack)

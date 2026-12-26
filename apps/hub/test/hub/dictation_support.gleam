@@ -5,6 +5,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/http.{Post}
 import gleam/option.{Some}
 import hub/context.{type Context, Context}
+import hub/media
 import hub/support
 import models
 import wisp.{type Request}
@@ -29,7 +30,10 @@ pub fn dictating(
         answer
       },
     )
-  Context(..context, transcriber: Some(transcriber))
+  Context(
+    ..context,
+    media: media.Media(..context.media, transcriber: Some(transcriber)),
+  )
 }
 
 /// One second of silence as a WAV file.

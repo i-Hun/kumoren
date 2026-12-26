@@ -23,13 +23,18 @@ pub fn revoke_of(
   person_id: String,
   by by: audit.Actor,
 ) -> Result(Nil, Unrevoked) {
+  // Their own address too: nothing of theirs is told to a program any more.
+  use Nil <- result.try(
+    webhooks.turn_off(tx, owner: webhooks.person_owner(person_id))
+    |> result.map_error(NotStored),
+  )
   use revoked <- result.try(
     api_keys.revoke_of(tx, owner: api_keys.Person(person_id))
     |> result.map_error(Keys),
   )
   use id <- list.try_each(revoked)
   use Nil <- result.try(
-    webhooks.turn_off(tx, key_id: id) |> result.map_error(NotStored),
+    webhooks.turn_off(tx, owner: id) |> result.map_error(NotStored),
   )
   // Not `record.action`: the context of the hub ends keys too, and that module
   // needs the context.

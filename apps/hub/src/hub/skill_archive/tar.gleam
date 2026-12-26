@@ -11,7 +11,6 @@ import gleam/string
 import hub/skill_archive/problem.{
   type Problem, Corrupt, TooManyFiles, Unsupported,
 }
-import skill_hub
 
 const block = 512
 
@@ -20,25 +19,32 @@ const pax_limit = 65_536
 
 const name_limit = 4096
 
+/// What the reader makes of a file and of anything else in the archive.
+pub type Make(entry) {
+  Make(file: fn(String, BitArray) -> entry, link: fn(String) -> entry)
+}
+
 pub fn read(
   bytes: BitArray,
   limit limit: Int,
   entries entries: Int,
-) -> Result(List(skill_hub.Entry), Problem) {
+  make make: Make(entry),
+) -> Result(List(entry), Problem) {
   use tar <- result.try(
     ffi.inflate(bytes, True, limit)
     |> result.map_error(problem.inflating),
   )
-  next(tar, None, [], entries)
+  next(tar, None, [], entries, make)
 }
 
 /// `long` is the name that the entry before gave for this one.
 fn next(
   tar: BitArray,
   long: Option(String),
-  found: List(skill_hub.Entry),
+  found: List(entry),
   left: Int,
-) -> Result(List(skill_hub.Entry), Problem) {
+  make: Make(entry),
+) -> Result(List(entry), Problem) {
   case tar {
     <<>> -> Ok(list.reverse(found))
     <<header:bytes-size(block), rest:bytes>> ->
@@ -62,7 +68,7 @@ fn next(
                 // A header of pax for the entry that follows.
                 "x" -> {
                   use long <- result.try(pax_path(body))
-                  next(after, long, found, left)
+                  next(after, long, found, left, make)
                 }
                 // GNU: the body is the name.
                 "L" -> {
@@ -70,24 +76,24 @@ fn next(
                     when: size > name_limit,
                     return: Error(Unsupported),
                   )
-                  next(after, Some(until_zero(body)), found, left)
+                  next(after, Some(until_zero(body)), found, left, make)
                 }
                 // For the whole archive; GitHub writes the commit there.
-                "g" | "K" -> next(after, long, found, left)
-                "5" -> next(after, None, found, left)
+                "g" | "K" -> next(after, long, found, left, make)
+                "5" -> next(after, None, found, left, make)
                 _ -> {
                   use <- bool.guard(
                     when: left == 0,
                     return: Error(TooManyFiles),
                   )
                   let entry = case kind {
-                    "0" | "" | "7" -> skill_hub.file_entry(name, body)
-                    _ -> skill_hub.link_entry(name)
+                    "0" | "" | "7" -> make.file(name, body)
+                    _ -> make.link(name)
                   }
                   // An old archive marks a directory only by the slash.
                   case string.ends_with(name, "/") {
-                    True -> next(after, None, found, left)
-                    False -> next(after, None, [entry, ..found], left - 1)
+                    True -> next(after, None, found, left, make)
+                    False -> next(after, None, [entry, ..found], left - 1, make)
                   }
                 }
               }

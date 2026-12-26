@@ -33,6 +33,20 @@ fn hub(mode_of_drop: String, run: fn(Hub) -> Nil) -> Nil {
   run(hub)
 }
 
+/// The same hub, where `find` takes a list of addresses, as Exa's reader does.
+fn listing(hub: Hub) -> Nil {
+  tools_support.text("allow")
+  |> string.replace(
+    "{\"type\":\"object\"}",
+    "{\"type\":\"object\",\"properties\":{\"urls\":{\"type\":\"array\"}}}",
+  )
+  |> string.replace(
+    "\"description\":\"Finds a customer\"",
+    "\"description\":\"Reads pages\",\"opens\":\"urls\"",
+  )
+  |> tools_support.publish(hub, _)
+}
+
 fn open(hub: Hub, turn: Turn, id: String, address: String) -> String {
   let url = json.to_string(json.string(address))
   tools_support.call(hub, turn, id, "find", "{\"url\":" <> url <> "}")
@@ -167,7 +181,7 @@ pub fn a_call_without_an_address_is_not_sent_test() -> Nil {
   use hub <- hub("allow")
   let #(_, turn) = send_support.claimed(hub.context)
   assert send_support.content(tools_support.call(hub, turn, "c1", "find", "{}"))
-    == "not opened: `url` must be an address"
+    == "not opened: `url` must be one address"
   assert tools_support.sends(hub) == 0
 }
 
@@ -180,4 +194,26 @@ pub fn the_model_is_told_about_the_rule_test() -> Nil {
     ])
     |> send_support.content
   assert string.contains(about, "Any other address is refused")
+}
+
+/// Each address of a list would be one more choice within the limit of calls.
+pub fn a_list_holds_one_address_that_is_known_test() -> Nil {
+  use hub <- hub("allow")
+  listing(hub)
+  let turn = asked(hub, "Read https://docs.example/a and https://b.example")
+  let read = fn(id, urls: List(String)) {
+    let urls = json.to_string(json.array(urls, json.string))
+    tools_support.call(hub, turn, id, "find", "{\"urls\":" <> urls <> "}")
+    |> send_support.content
+  }
+  assert read("c1", ["https://docs.example/a", "https://b.example"])
+    == "not opened: `urls` must be one address"
+  assert read("c2", []) == "not opened: `urls` must be one address"
+  assert string.starts_with(
+    read("c3", ["https://hunter2.example"]),
+    "not opened: neither",
+  )
+  assert tools_support.sends(hub) == 0
+  assert read("c4", ["https://docs.example/a"]) == page
+  assert tools_support.sends(hub) == 1
 }

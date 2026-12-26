@@ -12,8 +12,10 @@ import gleam/string
 import history
 import hub/context.{type Context, Context}
 import hub/support.{type Turn}
+import hub/wake_loop
 import models
 import sessions
+import trigger_wakes
 import wisp/simulate
 
 const stopping = #(200, "{\"state\":\"stopping\"}")
@@ -54,8 +56,43 @@ pub fn a_waiting_turn_stops_at_once_test() -> Nil {
   let session = support.fresh("s")
   let assert #(202, _) = support.message(context, session, "Compare")
   let id = turn_id(context, session)
+  let wake = support.fresh("wake")
+  let assert Ok(Nil) =
+    trigger_wakes.add(database, wake, "local", session, "local", 1, "")
   assert stop(context, session, id) == stopped
+  assert trigger_wakes.fire(database, wake, "late") == Ok(None)
   assert stop(context, session, id) == stopped
+  assert support.states(context, session) == [sessions.Stopped]
+}
+
+pub fn stop_cancels_both_watching_and_pending_delivery_test() -> Nil {
+  use db <- support.with_database
+  let context = support.with_sandboxes(support.hub(db, None))
+  support.drain(context)
+  let session = support.fresh("s")
+  let turn = support.claimed(context, session)
+  let add = fn() {
+    let id = support.fresh("wake")
+    let assert Ok(Nil) =
+      trigger_wakes.add(db, id, "local", session, "local", 1, "")
+    id
+  }
+  let waiting = add()
+  let fired = add()
+  let assert Ok(Some(_)) = trigger_wakes.fire(db, fired, "ready")
+  assert stop(context, session, support.fresh("turn"))
+    == #(404, "{\"error\":\"unknown_turn\"}")
+  let assert Ok(open) = trigger_wakes.open(db)
+  let assert Ok(loaded) = list.find(open, fn(wake) { wake.id == fired })
+  assert list.any(open, fn(wake) { wake.id == waiting })
+
+  assert stop(context, session, turn.id) == stopping
+  let assert #(200, _) = confirm(context, turn)
+  let stopped_box = fn(_, _, _) { Error(wake_loop.Stopped) }
+  wake_loop.pass(context, stopped_box)
+  assert support.states(context, session) == [sessions.Stopped]
+  // A pass already in progress may still hold the message it read before Stop.
+  wake_loop.check(context, stopped_box, loaded)
   assert support.states(context, session) == [sessions.Stopped]
 }
 

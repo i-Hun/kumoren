@@ -19,7 +19,6 @@ import hub/model_profile
 import hub/opening
 import hub/own_instructions
 import hub/reply
-import hub/schedule_tool
 import hub/send
 import hub/split_guard
 import hub/split_parts
@@ -27,6 +26,7 @@ import hub/split_rights
 import hub/split_task
 import hub/trigger_script
 import hub/turn_access
+import hub/wake_tool
 import hub/written_agent.{type Answering}
 import identity
 import mcp_hub
@@ -103,7 +103,12 @@ pub fn claim(request: Request, context: Context) -> Response {
                         )
                       case
                         memory_tools.offered(context, session_id, right.team),
-                        schedule_tool.offered(context, session_id, right.team),
+                        wake_tool.offered(
+                          context,
+                          session_id,
+                          right,
+                          sandbox_name,
+                        ),
                         instructions
                       {
                         Ok(memory), Ok(schedule), Ok(instructions) ->

@@ -134,6 +134,9 @@ const texts: Record<string, string> = {
   approval_stale: 'The question has changed. Read it again before you answer.',
   limit_reached: 'The spending limit is used up. Tell your administrator.',
   no_dictation: 'This hub has no dictation.',
+  no_speech: 'This hub reads nothing aloud.',
+  invalid_text: 'There is nothing to read aloud.',
+  speech_failed: 'The speech server gave no sound.',
   invalid_recording: 'The recording could not be read.',
   unknown_trigger: 'This is not there any more. Reload the page.',
   too_many_triggers: 'You have 100 that can still start. Remove one first.',
@@ -145,6 +148,8 @@ const texts: Record<string, string> = {
   invalid_header: 'A header name has letters, digits, hyphens and underscores.',
   invalid_prompt: 'Write what the agent should do, in at most 16000 characters.',
   invalid_script: 'A script has at most 4000 characters.',
+  invalid_filter:
+    'The filter needs a field, such as object.action, and from 1 to 20 values of up to 100 characters.',
   unknown_memory: 'There is no such record any more, or it is not for you.',
   memory_search_off: 'Search is switched off on this hub.',
   memory_index_not_ready: 'The search index is being built. Try again later.',

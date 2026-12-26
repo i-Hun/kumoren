@@ -46,6 +46,7 @@ stringData:
   KUMONREN_S3_SECRET_KEY: $garage
   KUMONREN_MCP_SECRET: $(secret)
   KUMONREN_MCP_SESSION_KEY: $(secret)
+  SEARXNG_SECRET: $(secret)
   KUMONREN_MODEL_URL: "http://provider:8080/v1"
   KUMONREN_MODEL_KEY: $(secret)
   KUMONREN_MODEL_TIMEOUT_SECONDS: "30"

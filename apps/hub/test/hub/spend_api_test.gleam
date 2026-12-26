@@ -7,7 +7,7 @@ import gleam/http.{type Method, Get, Put}
 import gleam/int
 import gleam/json
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import hub/action_log_support as log
 import hub/api_session_support.{type Browser} as session
@@ -194,7 +194,7 @@ pub fn a_limit_that_is_near_is_told_to_its_owner_test() -> Nil {
   let of_team = fn(state) {
     "[{\"limit\":\"team\",\"team\":\""
     <> team
-    <> "\",\"state\":\""
+    <> "\",\"period\":\"all\",\"state\":\""
     <> state
     <> "\"}]"
   }
@@ -227,4 +227,85 @@ pub fn a_limit_that_is_near_is_told_to_its_owner_test() -> Nil {
     == #(422, "{\"error\":\"invalid_limit\"}")
   assert limit(ctx, admin, "team/" <> team, "null").0 == 204
   assert warned(member, "[]")
+}
+
+/// Sets or removes the limit of one window.
+fn window_limit(
+  ctx: Context,
+  who: Signed,
+  account: String,
+  body: String,
+) -> #(Int, String) {
+  session.ask(who.browser, Put, "/api/v1/limits/" <> account)
+  |> simulate.string_body(body)
+  |> simulate.header("content-type", "application/json")
+  |> session.with_key(who.browser.form_key)
+  |> support.send(ctx, _)
+}
+
+pub fn a_limit_of_a_day_is_set_apart_and_named_in_its_warning_test() -> Nil {
+  use ctx, db, team, _, member, _, first <- with_spend
+  use admin <- with_admin(ctx, db, first)
+  let account = "team/" <> team
+  assert window_limit(
+      ctx,
+      admin,
+      account,
+      "{\"limit_micro\":1,\"period\":\"week\"}",
+    )
+    == #(422, "{\"error\":\"invalid_body\"}")
+  assert window_limit(
+      ctx,
+      admin,
+      account,
+      "{\"limit_micro\":1,\"period\":\"day\"}",
+    ).0
+    == 204
+  let assert #(200, seen) = get(ctx, admin, "/api/v1/limits")
+  let of_team = {
+    use id <- decode.field("id", decode.string)
+    use ever <- decode.field("limit_micro", decode.optional(decode.int))
+    use day <- decode.subfield(
+      ["day", "limit_micro"],
+      decode.optional(decode.int),
+    )
+    use month <- decode.subfield(
+      ["month", "limit_micro"],
+      decode.optional(decode.int),
+    )
+    decode.success(#(id, ever, day, month))
+  }
+  let assert Ok(limits) =
+    json.parse(seen, decode.at(["limits"], decode.list(of_team)))
+  assert list.contains(limits, #(team, None, Some(1), None))
+  let assert #(200, mine) = get(ctx, member, "/api/v1/spend")
+  assert string.contains(
+    mine,
+    "{\"limit\":\"team\",\"team\":\""
+      <> team
+      <> "\",\"period\":\"day\",\"state\":\"reached\"}",
+  )
+  assert window_limit(
+      ctx,
+      admin,
+      account,
+      "{\"limit_micro\":null,\"period\":\"day\"}",
+    ).0
+    == 204
+  let assert #(200, after) = get(ctx, member, "/api/v1/spend")
+  assert string.contains(after, "\"warnings\":[]")
+}
+
+pub fn spend_is_shown_over_time_test() -> Nil {
+  use ctx, _, _, _, member, _, _ <- with_spend
+  let assert [#(day, 1)] = rows(ctx, member, "by=day")
+  assert rows(ctx, member, "by=month") == [#(string.slice(day, 0, 7), 1)]
+  assert rows(ctx, member, "by=day&since=" <> day) == [#(day, 1)]
+  assert rows(ctx, member, "by=day&since=2999-01-01") == []
+  let assert #(200, body) = get(ctx, member, "/api/v1/spend/report?by=month")
+  assert string.contains(body, "\"input_tokens\":")
+  list.each(["2026-02-30", "yesterday", "2026-1-1", ""], fn(since) {
+    assert get(ctx, member, "/api/v1/spend/report?since=" <> since)
+      == #(422, "{\"error\":\"invalid_since\"}")
+  })
 }

@@ -141,6 +141,7 @@ fn installed(context: Context, scope: String) -> List(String) {
   case tool {
     "sandbox" -> sandbox
     "send" -> option.is_some(context.send)
+    "generate_image" -> option.is_some(context.media.drawer)
     "split_task" -> sandbox && !string.starts_with(scope, "personal/")
     _ -> True
   }
@@ -197,6 +198,8 @@ fn hub_tools() -> List(Json) {
   list.map(skill_hub.hub_tools, fn(name) {
     part(name, case name {
       "ask" -> "Asks the person a question."
+      "generate_image" ->
+        "Makes images with the server that the operator set up."
       "sandbox" -> "Files and commands."
       "send" -> "Sends a text to the receiver that the operator set up."
       "split_task" -> "Splits work into tasks of the board of the team."

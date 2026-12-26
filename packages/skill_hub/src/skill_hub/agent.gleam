@@ -17,7 +17,7 @@ import taffy/value
 
 /// The tools of the hub that an agent can name. A name that nothing answers to
 /// would look like a right that works.
-pub const hub_tools = ["ask", "sandbox", "send", "split_task"]
+pub const hub_tools = ["ask", "generate_image", "sandbox", "send", "split_task"]
 
 /// They are in every model request of a turn.
 const instructions_limit = 32_000

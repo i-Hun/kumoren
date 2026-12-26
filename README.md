@@ -27,9 +27,8 @@ The same in Kubernetes, in a throwaway cluster on your computer. You also need k
 
 To install your own code see [the guide](docs/guide/install.md#in-kubernetes). A real cluster needs PostgreSQL 18 and an S3 bucket. Make the namespace and the Secret that [values.yaml](deploy/helm/kumonren/values.yaml) describes, then install the chart with two reports to compare, in the format of [these examples](deploy/compose/reports):
 
-No release under the Kumonren name is published yet. From the first one on, set `VERSION` to its number:
-
 ```sh
+VERSION=0.2.0
 kubectl --namespace kumonren create configmap reports --from-file=a.json --from-file=b.json
 helm install kumonren oci://ghcr.io/i-hun/charts/kumonren --version "$VERSION" --namespace kumonren \
   --set hub.reportsConfigMap=reports
@@ -37,7 +36,7 @@ helm install kumonren oci://ghcr.io/i-hun/charts/kumonren --version "$VERSION" -
 
 Without `hub.reportsConfigMap` the personal agent answers. Only `launcher.enabled` gives it commands and files.
 
-GitHub makes a new package private. After the first release, the owner makes the chart and the five image packages public, or the cluster needs registry credentials.
+Releases before 0.2.0 have the old name of the product, and 0.2.0 does not upgrade them.
 
 Every tag `v*.*.*` publishes this chart and its images, `ghcr.io/i-hun/kumonren-{hub,engine,launcher,migrate,sandbox}`, for linux/amd64. For `launcher.enabled`, use a dedicated namespace, install the administrator policy first and [check admission](deploy/dev.example.yaml). They need a network plugin that enforces NetworkPolicy, and only the cluster can limit their processes, with `podPidsLimit` of the kubelet.
 

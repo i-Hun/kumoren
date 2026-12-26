@@ -30,6 +30,8 @@ pub type Answers {
   /// The gateway does not ask the hub either, and gives an error with this
   /// message: a server of 2025-11-25 refused its greeting.
   Fails(String)
+  /// The server refuses the call with this HTTP status.
+  Refuses(status: Int)
 }
 
 pub type Hub {
@@ -146,7 +148,7 @@ fn gateway(
     meanwhile(hub)
     let allowed = case answers {
       Down | Fails(_) -> Ok(mcp_hub.not_approved)
-      Works | Breaks | Pretends | Says(_) -> {
+      Works | Breaks | Pretends | Says(_) | Refuses(_) -> {
         let assert Ok(about) =
           mcp_hub.describe_tool(
             autonomy.catalog(hub.db, hub.context.autonomy),
@@ -170,6 +172,11 @@ fn gateway(
         process.send(hub.sent, Nil)
         Ok(result(Failed, "kumonren refused: needs_yes"))
       }
+      True, Refuses(status) -> {
+        process.send(hub.sent, Nil)
+        Error(mcp_calls.TurnedAway(status))
+      }
+      False, Refuses(status) -> Error(mcp_calls.TurnedAway(status))
       True, Breaks | True, Down -> {
         process.send(hub.sent, Nil)
         Error(mcp_calls.NoReply)
