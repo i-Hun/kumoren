@@ -4,9 +4,15 @@ import cli/hub.{type Hub, Hub}
 import envoy
 import gleam/dynamic/decode
 import gleam/json
+import gleam/option.{type Option}
 import gleam/result
 import gleam/string
 import simplifile
+
+/// Only the invoking user's environment can name a local hook.
+pub fn send_hook() -> Option(String) {
+  envoy.get("KUMONREN_SEND_HOOK") |> option.from_result
+}
 
 /// Why there is no hub to talk to.
 pub type Missing {

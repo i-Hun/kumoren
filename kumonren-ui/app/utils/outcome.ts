@@ -86,6 +86,8 @@ const texts: Record<string, string> = {
   unknown_message: 'There is no such message.',
   message_taken: 'The agent already took this message.',
   queue_changed: 'The queue changed. Check the order before moving the message again.',
+  no_chat: 'This hub has no chat bot.',
+  chat_not_linked: 'Link your chat account first, on the chat page of the menu.',
   model_not_selected: 'Choose a model before sending the first message.',
   model_unavailable: modelUnavailable,
   other_model: 'This conversation already uses another model. Check it before sending again.',

@@ -175,6 +175,47 @@ describe('schedules and events', () => {
     expect(page.find('a[href$="/c/trigger-t1-1"]').exists()).toBe(true)
   })
 
+  it('says whether the result reached the chat', async () => {
+    const at = '2027-01-01T05:00:00Z'
+    const sent = { planned_at: at, state: 'sent', conversation: 'trigger-t1-1' }
+    await hub([{ ...report, report: 'chat_if_news' }], {
+      'GET /api/v1/triggers/t1/runs': [
+        json({
+          runs: [
+            { ...sent, delivery: 'delivered' },
+            { ...sent, delivery: 'quiet' },
+            { ...sent, delivery: 'waiting', delivery_note: 'not_sent' },
+            { ...sent, delivery: 'failed', delivery_note: 'chat_not_linked' },
+            { ...sent, delivery: 'failed', delivery_note: 'message_cancelled' },
+          ],
+        }),
+      ],
+    })
+    const page = await open()
+    expect(page.text()).toContain('Results go to your chat when there is something to report.')
+    await press(page, 'Starts of Report')
+    await vi.waitFor(() => expect(page.text()).toContain('In your chat.'))
+    expect(page.text()).toContain('Nothing to report.')
+    expect(page.text()).toContain('Not in your chat yet. The chat did not take it.')
+    expect(page.text()).toContain('Not sent to your chat. Your chat account is not linked.')
+    expect(page.text()).toContain('Not sent to your chat. The message was cancelled.')
+  })
+
+  it('asks for the result in the chat', async () => {
+    const { changes } = await hub([report], {
+      'POST /api/v1/triggers': [refused('chat_not_linked', 409)],
+    })
+    const page = await open()
+    await fill(page)
+    await page.get('input[type="datetime-local"]').setValue('2027-03-01T09:30')
+    page.findAllComponents({ name: 'USelect' }).at(-1)!.vm.$emit('update:modelValue', 'chat')
+    await submit(page)
+    await vi.waitFor(() =>
+      expect(page.get('[role="alert"]').text()).toContain('Link your chat account first'),
+    )
+    expect(changes()[0]!.body).toMatchObject({ report: 'chat' })
+  })
+
   it('makes one that repeats', async () => {
     const { changes } = await hub([report], {
       'POST /api/v1/triggers': [json({ id: 't9' })],

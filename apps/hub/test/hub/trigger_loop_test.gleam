@@ -44,6 +44,7 @@ fn due(
       conversation,
       triggers.once(now() - ago),
       None,
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: person, draft:, now: now() - ago - 1)
@@ -117,6 +118,7 @@ pub fn a_cancelled_run_is_not_sent_again_after_a_lost_receipt_test() -> Nil {
       Some(name),
       triggers.once(now() - 5),
       Some("./check-disk"),
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: "local", draft:, now: now() - 9)
@@ -157,6 +159,7 @@ pub fn a_new_event_with_the_same_body_as_a_cancelled_run_keeps_its_script_test()
       Some(name),
       triggers.event(triggers.token("x-token"), None),
       Some("./check-disk"),
+      triggers.kept,
     )
   // A token hook deduplicates by body. Two hooks produce distinct runs
   // with identical messages in this conversation.
@@ -251,6 +254,7 @@ pub fn somebody_who_left_the_team_starts_nothing_there_test() -> Nil {
       None,
       triggers.once(now() - 5),
       None,
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: person, draft:, now: now() - 9)
@@ -271,6 +275,7 @@ pub fn an_event_of_a_program_becomes_a_message_test() -> Nil {
       None,
       triggers.event(triggers.token("x-token"), None),
       None,
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: "local", draft:, now: now())
@@ -309,6 +314,7 @@ pub fn the_claim_of_a_run_with_a_script_names_it_test() -> Nil {
       None,
       triggers.once(now() - 5),
       Some("./check-disk"),
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: "local", draft:, now: now() - 9)

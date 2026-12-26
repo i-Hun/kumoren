@@ -82,6 +82,18 @@ pub fn cards(
   )
 }
 
+/// Account and direct channel of a person, none while they are not linked.
+pub fn chat_of(
+  db: pog.Connection,
+  person_id: String,
+) -> Result(Option(#(String, String)), Failure) {
+  use returned <- result.map(shared.query(sql.chat_of(db, person_id)))
+  case returned.rows {
+    [] -> None
+    [row, ..] -> Some(#(row.mattermost_user_id, row.channel_id))
+  }
+}
+
 /// `card_sent` writes both columns at once.
 fn card(
   approval_id: Option(String),
