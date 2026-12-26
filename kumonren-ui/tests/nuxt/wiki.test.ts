@@ -5,12 +5,21 @@ import SideMenu from '~/components/SideMenu.vue'
 import WikiPage from '~/pages/wiki/[id].vue'
 import WikiList from '~/pages/wiki/index.vue'
 import { useSessionStore } from '~/stores/session'
+import { dateTime } from '~/utils/dateTime'
 import { ended, hubStandIn, json, noAnswer, refused } from '../hubStandIn'
 
-const settings = (installed: boolean) =>
+const waiting = {
+  paused: false,
+  last_at: '',
+  changes: 0,
+  tokens: 0,
+  pages: [] as { id: string; title: string }[],
+}
+const settings = (installed: boolean, collection = waiting) =>
   json({
     installation: { enabled: installed, may_change: false },
     personal: { enabled: installed, may_change: true },
+    collection,
     teams: [{ team: 'ops', enabled: installed, may_change: false }],
   })
 const page = {
@@ -108,6 +117,73 @@ describe('the wiki', () => {
     menu.unmount()
   })
 
+  it('shows the last automatic update and pauses and resumes without hiding pages', async () => {
+    const last = {
+      paused: false,
+      last_at: '2027-01-04T05:00:00Z',
+      changes: 2,
+      tokens: 317,
+      pages: [
+        { id: 'wiki-2', title: 'Ana' },
+        { id: page.id, title: page.title },
+      ],
+    }
+    const read = settings(true, last)
+    const standIn = await hub(read, 'collector', {
+      'GET /api/v1/wiki/settings': [
+        read,
+        settings(true, { ...last, paused: true }),
+        settings(true, { ...last, pages: [] }),
+      ],
+      'PUT /api/v1/wiki/settings': [ended],
+    })
+    const list = await mountSuspended(WikiList, { route: '/wiki' })
+    await vi.waitFor(() => expect(list.text()).toContain('Release plan'))
+    expect(list.text()).toContain(`Last run: ${dateTime(last.last_at)}`)
+    expect(list.text()).toContain('2 changes')
+    expect(list.text()).toContain('317 tokens')
+    const links = () => list.findAll('ul[aria-label="Changed pages"] a')
+    expect(links().map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['Ana', '/app/wiki/wiki-2'],
+      [page.title, '/app/wiki/wiki-1'],
+    ])
+
+    await press(list, 'Pause updates')
+    await flushPromises()
+    expect(list.text()).toContain('Updates are paused')
+    expect(links()).toHaveLength(2)
+    expect(list.text()).toContain('Release plan')
+    await press(list, 'Resume updates')
+    await flushPromises()
+    expect(list.text()).toContain('Pause updates')
+    expect(links()).toHaveLength(0)
+    expect(list.text()).not.toContain('Ana')
+    expect(standIn.to('PUT', '/api/v1/wiki/settings').map((one) => one.body)).toEqual([
+      { of: 'collection', enabled: false },
+      { of: 'collection', enabled: true },
+    ])
+    list.unmount()
+  })
+
+  it('does not reuse private titles from the menu when rereading the wiki fails', async () => {
+    const last = {
+      ...waiting,
+      changes: 1,
+      last_at: page.confirmed_at,
+      pages: [{ id: 'wiki-2', title: 'Former colleague' }],
+    }
+    const read = settings(true, last)
+    await hub(read, 'returning', { 'GET /api/v1/wiki/settings': [read, noAnswer] })
+    const menu = await mountSuspended(SideMenu)
+    await vi.waitFor(() => expect(menu.find('a[href="/app/wiki"]').exists()).toBe(true))
+    menu.unmount()
+
+    const list = await mountSuspended(WikiList, { route: '/wiki' })
+    await flushPromises()
+    expect(list.text()).not.toContain('Former colleague')
+    list.unmount()
+  })
+
   it('lists the own pages, searches them and changes to a team', async () => {
     const standIn = await hub(settings(true), 'p3')
     const list = await mountSuspended(WikiList)
@@ -132,6 +208,7 @@ describe('the wiki', () => {
         json({
           installation: { enabled: true, may_change: false },
           personal: { enabled: false, may_change: true },
+          collection: waiting,
           teams: [
             { team: 'closed', enabled: false, may_change: false },
             { team: 'ops', enabled: true, may_change: false },
@@ -149,12 +226,59 @@ describe('the wiki', () => {
         { team: 'ops' },
       ])
       expect(list.get('[role="tab"][aria-selected="true"]').text()).toBe('Team ops')
+      expect(list.text()).toContain('No runs yet')
+      expect(list.text()).toContain('Pause updates')
       expect(list.text()).toContain('Release plan')
       await press(list, 'New page')
       expect(list.text()).toContain('Create the page')
       list.unmount()
     },
   )
+
+  it('links dated statements and their earlier versions to their own sources', async () => {
+    const older = {
+      text: 'Ship on Friday.',
+      source: '2027-01-03 conversation:release:7',
+      by_person: false,
+    }
+    const newer = {
+      text: 'Ship on Monday.',
+      source: '2027-01-04 memory:m2',
+      by_person: false,
+    }
+    await hub(settings(true), 'author', {
+      'GET /api/v1/wiki/pages/wiki-1': [
+        json({
+          ...page,
+          version: 2,
+          may_edit: true,
+          may_delete: true,
+          history: [
+            {
+              ...latest,
+              author: null,
+              statements: [
+                { ...older, text: `[Superseded 2027-01-04] ${older.text}` },
+                newer,
+                { text: 'Note.', source: 'https://example.org', by_person: true },
+              ],
+            },
+            { ...first, author: null, statements: [older] },
+          ],
+        }),
+      ],
+    })
+    const opened = await mountSuspended(WikiPage, { route: '/wiki/wiki-1' })
+    await vi.waitFor(() => expect(opened.text()).toContain(newer.text))
+    const current = opened.get('ul[aria-label="Statements"]')
+    expect(current.text()).toContain('[Superseded 2027-01-04] Ship on Friday.')
+    expect(current.get('a[href="/app/c/release#7"]').text()).toContain('2027-01-03')
+    expect(current.get('a[href="/app/memory#memory-m2"]').text()).toContain('2027-01-04')
+    expect(current.findAll('a')).toHaveLength(2)
+    await opened.get('ol button').trigger('click')
+    await vi.waitFor(() => expect(opened.get('ol a').attributes('href')).toBe('/app/c/release#7'))
+    opened.unmount()
+  })
 
   it('shows the newer page with its sources alongside the draft before saving over it', async () => {
     const { opened, saves } = await saveDraft(refused('changed', 409), detail(latest, first))

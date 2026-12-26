@@ -11,7 +11,9 @@ import hub/wiki_reach
 import hub/wiki_view
 import people.{type Person}
 import rights
+import storage
 import wiki
+import wiki_collection
 import wisp.{type Request, type Response}
 
 /// Which wikis are on and which switches the person may change.
@@ -22,6 +24,7 @@ pub fn read(
   _values: List(String),
 ) -> Response {
   use teams <- wiki_api.reached(wiki_reach.teams(context, person.id))
+  use status <- collected(wiki_collection.status(context.db, person.id))
   let own = wiki_reach.personal(person.id)
   let every = [wiki_reach.installation, own, ..teams]
   case wiki.enabled(context.db, every) {
@@ -38,6 +41,24 @@ pub fn read(
             ),
           ),
           #("personal", wiki_view.switch(list.contains(on, own), Ok(Nil))),
+          #(
+            "collection",
+            json.object([
+              #("paused", json.bool(status.paused)),
+              #("last_at", json.string(status.last_at)),
+              #("changes", json.int(status.changes)),
+              #("tokens", json.int(status.tokens)),
+              #(
+                "pages",
+                json.array(status.pages, fn(page) {
+                  json.object([
+                    #("id", json.string(page.0)),
+                    #("title", json.string(page.1)),
+                  ])
+                }),
+              ),
+            ]),
+          ),
           #(
             "teams",
             json.array(teams, fn(scope) {
@@ -78,11 +99,29 @@ pub fn write(
       set(context, person, wiki_reach.installation, enabled)
     Ok(#("personal", "", enabled)) ->
       set(context, person, wiki_reach.personal(person.id), enabled)
+    Ok(#("collection", "", enabled)) -> {
+      use Nil <- collected(wiki_collection.pause(
+        context.db,
+        person.id,
+        !enabled,
+      ))
+      wisp.response(204)
+    }
     Ok(#("team", team, enabled)) -> {
       use team <- wiki_api.own_team(context, person, team)
       set(context, person, team, enabled)
     }
     _ -> reply.problem("invalid_body", 422)
+  }
+}
+
+fn collected(
+  result: Result(value, storage.Failure),
+  next: fn(value) -> Response,
+) -> Response {
+  case result {
+    Ok(value) -> next(value)
+    Error(failure) -> wiki_api.refused(wiki.Failed(failure))
   }
 }
 

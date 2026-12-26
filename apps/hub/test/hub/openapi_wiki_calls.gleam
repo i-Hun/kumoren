@@ -1,6 +1,7 @@
 //// The calls of the operations on the wiki: success and each error.
 
 import exception
+import gleam/dynamic/decode
 import gleam/http.{type Method, Delete, Get, Post, Put}
 import gleam/json.{type Json}
 import gleam/list
@@ -146,11 +147,40 @@ fn settings(of: Operation, pages: Pages) -> Nil {
   openapi_calls.covered(of, [shown, ..failures(of, pages, request)])
 }
 
+/// Stopping automatic updates does not hide pages or change anyone else's setting.
+fn collection(of: Operation, pages: Pages) -> Nil {
+  let context = pages.context
+  let #(company, browser, _) = api_session_support.company(context, "Reader")
+  let paused = fn(context, request) {
+    let assert #(200, settings) = support.send(context, request)
+    let assert Ok(value) =
+      json.parse(settings, decode.at(["collection", "paused"], decode.bool))
+    value
+  }
+  let mine = call(Get, "settings")
+  let theirs = api_session_support.ask(browser, Get, "/api/v1/wiki/settings")
+  let change = fn(enabled) {
+    call(Put, "settings")
+    |> body([
+      #("of", json.string("collection")),
+      #("enabled", json.bool(enabled)),
+    ])
+  }
+  let _ = ask(pages, of, 204, change(False))
+  assert paused(context, mine)
+  assert !paused(company, theirs)
+  let assert #(200, visible) = support.send(context, call(Get, "pages"))
+  assert string.contains(visible, pages.page)
+  let _ = ask(pages, of, 204, change(True))
+  assert !paused(context, mine)
+}
+
 fn switch(of: Operation, pages: Pages) -> Nil {
   let request = fn(fields) { call(Put, "settings") |> body(fields) }
   let on = #("enabled", json.bool(True))
   let own = request([#("of", json.string("personal")), on])
   let done = ask(pages, of, 204, own)
+  collection(of, pages)
   // A member is not the lead of the team.
   let team = fn(name) {
     request([#("of", json.string("team")), #("team", json.string(name)), on])
@@ -160,6 +190,16 @@ fn switch(of: Operation, pages: Pages) -> Nil {
     list.flatten([
       [
         done,
+        ask(
+          pages,
+          of,
+          422,
+          request([
+            #("of", json.string("collection")),
+            #("team", json.string(pages.team)),
+            on,
+          ]),
+        ),
         ask(pages, of, 403, team(pages.team)),
         ask(pages, of, 404, team(support.fresh("t"))),
       ],

@@ -7,6 +7,46 @@
 import gleam/dynamic/decode
 import pog
 
+/// A row you get from running the `current_revision` query
+/// defined in `./src/memory/erase/sql/current_revision.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type CurrentRevisionRow {
+  CurrentRevisionRow(record_id: String)
+}
+
+/// Hold this exact personal revision until its dependent write commits.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn current_revision(
+  db: pog.Connection,
+  person: String,
+  record_id: String,
+  arg_3: String,
+) -> Result(pog.Returned(CurrentRevisionRow), pog.QueryError) {
+  let decoder = {
+    use record_id <- decode.field(0, decode.string)
+    decode.success(CurrentRevisionRow(record_id:))
+  }
+
+  "-- Hold this exact personal revision until its dependent write commits.
+select record_id from memory.record
+where person = $1 and record_id = $2 and turn_id is null
+  and updated_at = (nullif($3::text, '')::timestamp at time zone 'UTC')
+for share;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(person))
+  |> pog.parameter(pog.text(record_id))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `erase_records` query
 /// defined in `./src/memory/erase/sql/erase_records.sql`.
 ///
@@ -80,7 +120,7 @@ select record_id
 from memory.record
 where updated_at < clock_timestamp() - $1::int * interval '1 day'
 order by record_id
-limit $2;
+limit $2 for update skip locked;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))

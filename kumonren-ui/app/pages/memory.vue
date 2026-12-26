@@ -105,6 +105,16 @@ function showAll() {
   return show(null)
 }
 
+// The records arrive after the router has tried to follow the link.
+const rows = useTemplateRef<HTMLElement>('rows')
+watch(
+  [() => route.hash, rows],
+  ([hash, list]) => {
+    if (hash)
+      list?.querySelector('li[aria-current="location"]')?.scrollIntoView({ block: 'center' })
+  },
+  { flush: 'post' },
+)
 watch(place, showAll)
 useWhenSignedIn(load)
 </script>
@@ -163,12 +173,16 @@ useWhenSignedIn(load)
       </p>
       <ul
         v-else-if="records"
+        ref="rows"
         aria-label="Records"
         class="divide-y divide-default border-y border-default"
       >
         <MemoryItem
           v-for="record in records"
+          :id="`memory-${record.id}`"
           :key="record.id"
+          :aria-current="route.hash === `#memory-${record.id}` ? 'location' : undefined"
+          class="aria-[current=location]:border-l-3 aria-[current=location]:border-lead aria-[current=location]:bg-selected"
           :record="record"
           :teams="teams"
           :busy="busy"

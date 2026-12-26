@@ -28,13 +28,13 @@ import storage
 import usage
 import wisp.{type Request, type Response}
 
-/// The route has found the session of the person. The header `idempotency-key`
-/// makes a repeat known.
+/// The route supplies the owner and name only for private human messages.
 pub fn accept_message(
   request: Request,
   context: Context,
   session_id: String,
   sandbox_name: String,
+  own: Option(#(String, String)),
 ) -> Response {
   let request_key =
     request.get_header(request, "idempotency-key") |> result.unwrap("")
@@ -57,14 +57,24 @@ pub fn accept_message(
   case decode.run(body, decoder) {
     Error(_) -> reply.problem("invalid_body", 422)
     Ok(#(text, files, agent, model)) -> {
-      use text <- file_api.named(context, session_id, text, files)
-      accept(context, session_id, sandbox_name, request_key, text, agent, model)
+      let origin =
+        option.map(own, fn(p) { message_intake.Private(p.0, p.1, text) })
+      use body <- file_api.named(context, session_id, text, files)
+      accept(
+        context,
+        session_id,
+        sandbox_name,
+        request_key,
+        body,
+        agent,
+        model,
+        origin,
+      )
     }
   }
 }
 
-/// Stores a message of the person, from whichever door it came. `agent` is the
-/// written agent that they choose, `model` the model of a new conversation.
+/// Store the message together with any model or written agent choice.
 pub fn accept(
   context: Context,
   session_id: String,
@@ -73,26 +83,23 @@ pub fn accept(
   text: String,
   agent: Option(String),
   model: Option(String),
+  origin: Option(message_intake.Private),
 ) -> Response {
   use choose <- written_agent.choose(context, session_id, agent)
-  let accepted = case model, context.additional_models, choose {
-    None, [], None ->
-      context.accept_message(session_id, request_key, text, sandbox_name)
-    _, _, _ -> {
-      let selection = case model, context.additional_models {
-        None, [] -> message_intake.Operator
-        _, _ -> message_intake.Interactive(model)
-      }
-      context.accept_with_choice(
-        session_id,
-        request_key,
-        text,
-        sandbox_name,
-        message_intake.Choice(selection, choose),
-      )
-    }
+  let selection = case model, context.additional_models {
+    None, [] -> message_intake.Operator
+    _, _ -> message_intake.Interactive(model)
   }
-  case accepted {
+  let choice = message_intake.Choice(selection, choose, origin)
+  case
+    context.accept_with_choice(
+      session_id,
+      request_key,
+      text,
+      sandbox_name,
+      choice,
+    )
+  {
     Ok(sessions.Accepted(sequence:)) -> receipt(sequence, reply.Applied)
     Ok(sessions.Replayed(sequence:)) -> receipt(sequence, reply.Replayed)
     Error(refusal) -> reply.refuse(refusal)

@@ -283,7 +283,7 @@ pub fn build(
         key,
         text,
         sandbox,
-        message_intake.Choice(message_intake.Operator, None),
+        message_intake.Choice(message_intake.Operator, None, None),
       )
     },
     accept_with_choice: accept,

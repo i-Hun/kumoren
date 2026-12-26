@@ -8,11 +8,18 @@ export type WikiSettings =
 export function useWiki() {
   const api = useHub()
   const session = useSessionStore()
-  const read = useState<{ of?: string; settings: WikiSettings } | null>('wiki', () => null)
+  // Share switches with the menu, never private page titles.
+  const read = useState<{ of?: string; settings: Omit<WikiSettings, 'collection'> } | null>(
+    'wiki',
+    () => null,
+  )
   async function load() {
     const of = session.person?.id
     const answer = await outcome(api.GET('/api/v1/wiki/settings'))
-    if (answer.ok && answer.data.installation) read.value = { of, settings: answer.data }
+    if (answer.ok && answer.data.installation && of === session.person?.id) {
+      const { installation, personal, teams } = answer.data
+      read.value = { of, settings: { installation, personal, teams } }
+    }
     return answer
   }
   // What was read for one person is not shown to the next one.

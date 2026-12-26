@@ -225,6 +225,7 @@ fn send(arguments: Dynamic, converse: Converse) -> Said {
         text,
         None,
         model,
+        None,
       )
     },
   )

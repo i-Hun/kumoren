@@ -7036,7 +7036,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The switches. */
+                /** @description The switches and the last automatic update of your personal wiki. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7051,6 +7051,21 @@ export interface paths {
                                 enabled: boolean;
                                 may_change: boolean;
                             };
+                            collection: {
+                                /** @description Independent of the personal wiki switch. Updates run only when the installation and your wiki are on and updates are not paused. */
+                                paused: boolean;
+                                /** @description UTC time of the last run, empty before the first run. */
+                                last_at: string;
+                                /** @description Changes made in the last run. */
+                                changes: number;
+                                /** @description Tokens used in the last run. */
+                                tokens: number;
+                                /** @description Personal pages changed in the last run that you can still read and that still cite its evidence. Each page appears once, under its current title. */
+                                pages: {
+                                    id: string;
+                                    title: string;
+                                }[];
+                            };
                             teams: {
                                 team: string;
                                 enabled: boolean;
@@ -7064,7 +7079,7 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
-        /** Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off. */
+        /** Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off. For collection, enabled resumes automatic updates of your personal wiki and disabled pauses them without hiding pages. */
         put: {
             parameters: {
                 query?: never;
@@ -7079,7 +7094,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        of: "installation" | "personal" | "team";
+                        of: "installation" | "personal" | "collection" | "team";
                         team?: string;
                         enabled: boolean;
                     };
@@ -7363,6 +7378,7 @@ export interface paths {
                                 written_at: string;
                                 statements: {
                                     text: string;
+                                    /** @description Automatic citations use YYYY-MM-DD conversation:<name>:<message sequence> or YYYY-MM-DD memory:<record id>. */
                                     source: string;
                                     by_person: boolean;
                                 }[];

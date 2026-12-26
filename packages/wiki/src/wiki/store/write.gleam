@@ -6,9 +6,9 @@ import gleam/list
 import gleam/result
 import pog
 import storage
-import wiki/merge
+import wiki/merge.{type Fact, Fact}
 import wiki/store/sql
-import wiki_page.{type Statement, Statement} as page
+import wiki_page as page
 
 pub type Stopped {
   Missing
@@ -43,7 +43,7 @@ pub fn create(
   use tx <- transaction(db)
   use claimed <- result.try(claim(tx, wanted))
   use <- bool.guard(
-    claimed.version > 0 && !claimed.deleted,
+    claimed.version > 0 && claimed.title != "",
     Error(Exists(claimed.id)),
   )
   let #(statements, _) = merge.by_person([], statements)
@@ -60,20 +60,46 @@ pub fn record(
   use claimed <- result.try(claim(tx, wanted))
   use <- bool.guard(claimed.deleted, Error(Deleted))
   use current <- result.try(current(tx, claimed.id))
-  use withdrawn <- result.try(run(sql.withdrawn(tx, claimed.id)))
+  use withdrawn <- result.try(run(sql.withdrawn(tx, claimed.id, "")))
   let withdrawn = list.map(withdrawn.rows, fn(row) { row.source })
   let next = merge.automatic(current, given, withdrawn:)
   use <- bool.guard(list.length(next) > statement_limit, Error(Full))
-  case claimed.version > 0 && next == current {
+  case claimed.version > 0 && claimed.title != "" && next == current {
     True -> run(sql.confirm(tx, claimed.id)) |> result.replace(claimed.id)
-    False -> {
-      // A new page takes the given title; a later one keeps its own.
-      let title = case claimed.version {
-        0 -> wanted.title
-        _ -> claimed.title
-      }
-      add(tx, claimed.id, "", title, next) |> result.replace(claimed.id)
-    }
+    False ->
+      add(tx, claimed.id, "", title(claimed, wanted), next)
+      |> result.replace(claimed.id)
+  }
+}
+
+pub fn collect(
+  tx: pog.Connection,
+  wanted: Claim,
+  text: String,
+  source: String,
+  topic: String,
+) -> Result(Bool, Stopped) {
+  use claimed <- result.try(claim(tx, wanted))
+  use <- bool.guard(claimed.deleted, Ok(False))
+  use withdrawn <- result.try(run(sql.withdrawn(tx, claimed.id, source)))
+  use <- bool.guard(withdrawn.rows != [], Ok(False))
+  use current <- result.try(current(tx, claimed.id))
+  use <- bool.guard(list.length(current) >= statement_limit, Ok(False))
+  let next = merge.collected(current, Fact(text, source, False, topic))
+  case next == current {
+    True -> run(sql.confirm(tx, claimed.id)) |> result.replace(False)
+    False ->
+      add(tx, claimed.id, "", title(claimed, wanted), next)
+      |> result.replace(True)
+  }
+}
+
+// A page emptied by erasure keeps only its digest and version counter. All
+// other pages keep their title, including a person's changes to it.
+fn title(claimed: sql.ClaimPageRow, wanted: Claim) -> String {
+  case claimed.title {
+    "" -> wanted.title
+    current -> current
   }
 }
 
@@ -166,10 +192,10 @@ fn lock(
   }
 }
 
-fn current(tx: pog.Connection, id: String) -> Result(List(Statement), Stopped) {
+fn current(tx: pog.Connection, id: String) -> Result(List(Fact), Stopped) {
   use found <- result.map(run(sql.current(tx, id)))
   list.map(found.rows, fn(row) {
-    Statement(row.text, row.source, row.by_person)
+    Fact(row.text, row.source, row.by_person, row.topic)
   })
 }
 
@@ -178,7 +204,7 @@ fn add(
   id: String,
   author: String,
   title: String,
-  statements: List(Statement),
+  statements: List(Fact),
 ) -> Result(Nil, Stopped) {
   use added <- result.try(run(sql.add_version(tx, id, author, title)))
   use version <- result.try(
@@ -191,6 +217,7 @@ fn add(
     list.map(statements, fn(one) { one.text }),
     list.map(statements, fn(one) { one.source }),
     list.map(statements, fn(one) { one.by_person }),
+    list.map(statements, fn(one) { one.topic }),
   ))
   |> result.replace(Nil)
 }

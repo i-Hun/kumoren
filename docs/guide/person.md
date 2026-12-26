@@ -18,7 +18,7 @@ Sometimes the agent asks a question with a few answers. Pick one or write your o
 
 ## Wiki
 
-**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
+**Wiki** (`/app/wiki`) is off by default. When your administrator and you turn it on, a paid model collects dated quotes from new private messages and personal notes into project and person pages. Only you and your personal agent can read them. Follow a source, correct or remove a statement, or pause collection without hiding pages. The last run shows changes and tokens. Open a changed page by title while it still cites the source. Nothing goes to a team automatically.
 
 ## Approvals
 
@@ -55,9 +55,9 @@ An agent is one text for one job: what to do, and the tools and skills for it. I
 
 ## Memory
 
-Ask your personal agent to remember something, and it can find it in later conversations. The agent of a team only reads memory. After a tool has brought outside text into the conversation, you are asked before it remembers. This works only where your operator has set up memory.
+With memory configured, your personal agent can remember facts across conversations. After a tool brings in outside text, it asks first. Team agents only read.
 
-**Memory** shows everything that is kept about you, and where each record is from: you wrote it, your agent wrote it, or somebody shared it. There you search, add, correct and delete your records. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file. Search works only where your operator has set up memory.
+**Memory** shows who wrote or shared each record. Search, add, correct, delete or **Export** records. Search needs a configured engine. **Share** copies a record to a team. The sharer and team leads can edit or delete the copy.
 
 ## Team board
 
@@ -87,7 +87,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Action log
 
-**Action log** (`/app/audit`) says who did what, the newest first. An administrator reads all of it, a lead of a team what is of their team, from the page of the team. Choose a person, an action or days, and **Download** takes what you chose as a file. It holds no secret and no text of a message, and reading it is written into it too.
+**Action log** (`/app/audit`) lists actions newest first, including reads of the log, without secrets or messages. Administrators see everything; leads see their team's actions. Filter by person, action or date and **Download** the results.
 
 ## Elsewhere
 

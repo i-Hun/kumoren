@@ -7,9 +7,11 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import hub/stored_model
+import hub/wiki_extract
 import pog
 import sessions
 import storage
+import wiki_collection
 
 pub type Selection {
   /// Internal automation and installations with just one configured model.
@@ -19,10 +21,16 @@ pub type Selection {
   Existing
 }
 
+/// Original user input, before file names are appended to the inbox body.
+pub type Private {
+  Private(person: String, name: String, text: String)
+}
+
 pub type Choice {
   Choice(
     model: Selection,
     agent: Option(fn(pog.Connection) -> Result(Nil, sessions.Refusal)),
+    origin: Option(Private),
   )
 }
 
@@ -38,13 +46,14 @@ pub fn accept(
   sandbox_name: String,
   choice: Choice,
 ) -> Result(sessions.Receipt, sessions.Refusal) {
-  use tx <- storage.transaction(db, fn(failure) {
+  let unavailable = fn(failure) {
     case failure {
       storage.Unavailable -> sessions.TryAgain
       storage.Constraint(name) -> sessions.StoreDefect(name)
       storage.Defect(detail) -> sessions.StoreDefect(detail)
     }
-  })
+  }
+  use tx <- storage.transaction(db, unavailable)
   let #(messages, turns) = sessions.in_transaction(tx)
   use receipt <- result.try(sessions.accept_message(
     messages,
@@ -77,6 +86,23 @@ pub fn accept(
   ))
   use _ <- result.try(case receipt, choice.agent {
     sessions.Accepted(..), Some(choose) -> choose(tx)
+    sessions.Replayed(..), _ | sessions.Accepted(..), None -> Ok(Nil)
+  })
+  use Nil <- result.try(case receipt, choice.origin {
+    sessions.Accepted(sequence:), Some(origin) ->
+      case wiki_extract.safe(origin.text) {
+        True ->
+          wiki_collection.message(
+            tx,
+            origin.person,
+            session_id,
+            origin.name,
+            sequence,
+            origin.text,
+          )
+          |> result.map_error(unavailable)
+        False -> Ok(Nil)
+      }
     sessions.Replayed(..), _ | sessions.Accepted(..), None -> Ok(Nil)
   })
   sessions.open_turn(

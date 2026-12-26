@@ -76,12 +76,27 @@ function note(message: Message): string {
 }
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
+const route = useRoute()
 let atEnd = true
 
 function watchScroll() {
   const { scrollTop, clientHeight, scrollHeight } = scroller.value!
   atEnd = scrollHeight - scrollTop - clientHeight < 80
 }
+
+// A wiki link opens at a particular message, not at the end of the reply.
+watch(
+  [() => route.hash, () => !!chat.conversation],
+  ([hash, ready]) => {
+    if (!hash || !ready) return
+    const cited = scroller.value?.querySelector('article[aria-current="location"]')
+    if (cited) {
+      atEnd = false
+      cited.scrollIntoView({ block: 'center' })
+    }
+  },
+  { flush: 'post' },
+)
 
 // Follows the reply, unless the person has scrolled up to read.
 watch(
@@ -133,7 +148,8 @@ watch(
         <template v-for="message in messages" :key="message.sequence">
           <article
             :id="String(message.sequence)"
-            class="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3"
+            :aria-current="route.hash === `#${message.sequence}` ? 'location' : undefined"
+            class="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 aria-[current=location]:border-l-3 aria-[current=location]:border-lead aria-[current=location]:bg-selected"
           >
             <FaceMark :name="person" size="sm" />
             <div class="grid min-w-0 grid-cols-1 gap-1.5">

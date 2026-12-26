@@ -21,13 +21,14 @@ pub fn add_statements(
   arg_3: List(String),
   arg_4: List(String),
   arg_5: List(Bool),
+  arg_6: List(String),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
-  "insert into wiki.statement (page_id, number, position, text, source, by_person)
-select $1, $2, position, text, source, by_person
-from unnest($3::text[], $4::text[], $5::boolean[])
-  with ordinality as given (text, source, by_person, position);
+  "insert into wiki.statement (page_id, number, position, text, source, by_person, topic)
+select $1, $2, position, text, source, by_person, topic
+from unnest($3::text[], $4::text[], $5::boolean[], $6::text[])
+  with ordinality as given (text, source, by_person, topic, position);
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
@@ -35,6 +36,7 @@ from unnest($3::text[], $4::text[], $5::boolean[])
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.bool(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -161,7 +163,7 @@ pub fn confirm(
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type CurrentRow {
-  CurrentRow(text: String, source: String, by_person: Bool)
+  CurrentRow(text: String, source: String, by_person: Bool, topic: String)
 }
 
 /// Runs the `current` query
@@ -178,10 +180,11 @@ pub fn current(
     use text <- decode.field(0, decode.string)
     use source <- decode.field(1, decode.string)
     use by_person <- decode.field(2, decode.bool)
-    decode.success(CurrentRow(text:, source:, by_person:))
+    use topic <- decode.field(3, decode.string)
+    decode.success(CurrentRow(text:, source:, by_person:, topic:))
   }
 
-  "select s.text, s.source, s.by_person
+  "select s.text, s.source, s.by_person, s.topic
 from wiki.statement s
 join wiki.page p on p.id = s.page_id and p.version = s.number
 where p.id = $1
@@ -302,7 +305,7 @@ pub fn find_page(
   "select p.id, p.scope, p.kind, p.agent, p.title, p.version,
   p.confirmed_at at time zone 'utc' as confirmed_at
 from wiki.page p
-where p.id = $1 and not p.deleted
+where p.id = $1 and not p.deleted and p.title <> ''
   and p.scope = any($2::text[])
   and ($4::boolean or p.agent in ('', $3));
 "
@@ -371,7 +374,7 @@ pub fn list_pages(
 select p.id, p.scope, p.kind, p.agent, p.title, p.version,
   p.confirmed_at at time zone 'utc' as confirmed_at
 from wiki.page p
-where not p.deleted
+where not p.deleted and p.title <> ''
   and p.scope = any($1::text[])
   and ($3::boolean or p.agent in ('', $2))
   and not exists (
@@ -442,7 +445,7 @@ pub fn lock_page(
 
   "select id, scope, kind, agent, title, version, deleted
 from wiki.page
-where id = $1
+where id = $1 and title <> ''
 for update;
 "
   |> pog.query
@@ -505,7 +508,13 @@ for update;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type StatementsRow {
-  StatementsRow(number: Int, text: String, source: String, by_person: Bool)
+  StatementsRow(
+    number: Int,
+    text: String,
+    source: String,
+    by_person: Bool,
+    topic: String,
+  )
 }
 
 /// Runs the `statements` query
@@ -523,10 +532,11 @@ pub fn statements(
     use text <- decode.field(1, decode.string)
     use source <- decode.field(2, decode.string)
     use by_person <- decode.field(3, decode.bool)
-    decode.success(StatementsRow(number:, text:, source:, by_person:))
+    use topic <- decode.field(4, decode.string)
+    decode.success(StatementsRow(number:, text:, source:, by_person:, topic:))
   }
 
-  "select number, text, source, by_person
+  "select number, text, source, by_person, topic
 from wiki.statement
 where page_id = $1
 order by number desc, position;
@@ -642,17 +652,20 @@ pub type WithdrawnRow {
 ///
 pub fn withdrawn(
   db: pog.Connection,
-  arg_1: String,
+  page_id: String,
+  arg_2: String,
 ) -> Result(pog.Returned(WithdrawnRow), pog.QueryError) {
   let decoder = {
     use source <- decode.field(0, decode.string)
     decode.success(WithdrawnRow(source:))
   }
 
-  "select source from wiki.withdrawn where page_id = $1;
+  "select source from wiki.withdrawn
+where page_id = $1 and ($2::text = '' or source = $2);
 "
   |> pog.query
-  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.text(page_id))
+  |> pog.parameter(pog.text(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

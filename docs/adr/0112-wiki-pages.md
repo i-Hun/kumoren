@@ -22,6 +22,9 @@ Memory holds short facts that an agent finds when it searches. A person who want
 - **Switches in the settings of the hub.** A team or a person could not change theirs.
 
 ## Consequences
-- Nothing writes pages by itself yet. Until the collector exists, `wiki.record` has no caller outside tests.
-- The collector has to call `wiki_erasure.sources` when a conversation or a record that a statement came from is deleted.
+- With both switches on, the hub collects personal pages automatically. Pausing collection does not hide pages. Team pages remain manual.
+- A supervised reader takes new private human messages and personal records written by the person. File labels, tool and agent output, imports, programs and scheduled messages carry no authority. The hub screens for secrets and instructions before queuing or sending text. Personal facts such as salary and one-to-ones are not excluded.
+- A paid model without tools selects exact excerpts and names, not prose, dates or citations. The hub supplies the source and date. A newer value for the same attribute marks earlier evidence superseded without changing the original. A replay needs only offsets, labels and counts.
+- A pass advances one memory cursor and leases at most one input. Recovery uses the same payment key. Publication rechecks the lease, switches and memory revision. Deleting a conversation or record removes dependent evidence across versions and pending work in the deletion transaction. An answer still in flight cannot restore it.
+- Last-run links come from current personal pages that still cite that input, not a separate copy of titles or quotes. Change and token counts describe the run even when a page is gone.
 - A search looks for every word in titles and statements, without ranking. A large team wiki will need an index.

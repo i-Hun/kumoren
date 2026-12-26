@@ -7,13 +7,19 @@ import gleam/crypto
 import gleam/dynamic/decode
 import gleam/json.{type Json}
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import hub/context.{type Context}
+import hub/erase
 import hub/memory_view
 import hub/reply
 import hub/turn_access
 import memory
+import memory_erasure
 import people.{type Person}
+import pog
+import storage
+import wiki_collection
 import wisp.{type Request, type Response}
 
 /// Every own record, which is also the export of the person.
@@ -59,7 +65,11 @@ pub fn add(
   use text <- field(request, "text")
   let digest = crypto.hash(crypto.Sha256, <<person.id:utf8, "\n", key:utf8>>)
   let id = record_id(digest)
-  case memory.add(store(context), person: person.id, record_id: id, text:) {
+  let added = {
+    use tx <- personal(context, person.id)
+    memory.add(memory.postgres(tx), person: person.id, record_id: id, text:)
+  }
+  case added {
     Ok(outcome) -> written(id, outcome)
     Error(refusal) -> refused(refusal)
   }
@@ -214,7 +224,24 @@ fn set_text(
   id: String,
 ) -> Response {
   use text <- field(request, "text")
-  memory.correct(store(context), person.id, team, record_id: id, text:)
+  let write = fn(db) {
+    memory.correct(memory.postgres(db), person.id, team, record_id: id, text:)
+  }
+  case team {
+    Some(_) -> write(context.db)
+    None -> {
+      use tx <- personal(context, person.id)
+      use changed <- result.try(
+        memory_erasure.changes(tx, person.id, id, text)
+        |> result.map_error(failure),
+      )
+      use Nil <- result.try(write(tx))
+      case changed {
+        True -> erase.memory_evidence(tx, [id]) |> result.map_error(failure)
+        False -> Ok(Nil)
+      }
+    }
+  }
   |> done(id)
 }
 
@@ -224,7 +251,38 @@ fn remove(
   team: Option(String),
   id: String,
 ) -> Response {
-  memory.delete(store(context), person.id, team, record_id: id) |> done(id)
+  let write = fn(db) {
+    memory.delete(memory.postgres(db), person.id, team, record_id: id)
+  }
+  case team {
+    Some(_) -> write(context.db)
+    None -> {
+      use tx <- personal(context, person.id)
+      use Nil <- result.try(write(tx))
+      erase.memory_evidence(tx, [id]) |> result.map_error(failure)
+    }
+  }
+  |> done(id)
+}
+
+fn personal(
+  context: Context,
+  person: String,
+  work: fn(pog.Connection) -> Result(a, memory.Refusal),
+) -> Result(a, memory.Refusal) {
+  use tx <- storage.transaction(context.db, on_failure: failure)
+  use Nil <- result.try(
+    wiki_collection.lock_memory(tx, person) |> result.map_error(failure),
+  )
+  work(tx)
+}
+
+fn failure(reason: storage.Failure) -> memory.Refusal {
+  case reason {
+    storage.Unavailable -> memory.TryAgain("memory unavailable")
+    storage.Constraint(_) | storage.Defect(_) ->
+      memory.Failed(string.inspect(reason))
+  }
 }
 
 /// The one text field that a body holds.

@@ -105,7 +105,7 @@ useWhenSignedIn(load)
           <li v-for="(one, index) in current.statements" :key="index">
             <p class="wrap-anywhere whitespace-pre-wrap">{{ one.text }}</p>
             <p class="text-sm wrap-anywhere text-muted">
-              Source: {{ one.source }}
+              Source: <WikiSource :source="one.source" :personal="page.team === null" />
               <template v-if="one.by_person">· written by a person</template>
             </p>
           </li>
@@ -153,7 +153,9 @@ useWhenSignedIn(load)
                 <p class="font-semibold wrap-anywhere">{{ one.title }}</p>
                 <p v-for="(held, index) in one.statements" :key="index" class="wrap-anywhere">
                   {{ held.text }}
-                  <span class="text-sm text-muted">({{ held.source }})</span>
+                  <span class="text-sm text-muted"
+                    >(<WikiSource :source="held.source" :personal="page?.team === null" />)</span
+                  >
                 </p>
               </div>
             </template>

@@ -184,7 +184,7 @@ fn accept(context: Context, wake: Wake, text: String) -> Nil {
       "wake-" <> wake.id,
       text,
       wake.sandbox_name,
-      message_intake.Choice(message_intake.Existing, None),
+      message_intake.Choice(message_intake.Existing, None, None),
     )
   {
     Ok(_) -> end(context, wake, "sent", audit.Allowed)

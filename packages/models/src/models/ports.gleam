@@ -3,6 +3,7 @@
 
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
+import gleam/result
 import models/domain
 import models/input
 
@@ -60,6 +61,19 @@ pub type Provider {
   /// The adapter must send `max_output_tokens` from the request. It must not
   /// retry by itself: a second send under a new key could pay twice.
   Provider(send: fn(Request) -> Result(domain.Answer, Interrupted))
+}
+
+/// Project the output before either saving or returning it. Billing and the
+/// reported model cannot be changed. A replay returns the projection directly.
+pub fn map_output(
+  provider: Provider,
+  select: fn(String, Int) -> String,
+) -> Provider {
+  Provider(send: fn(request) {
+    use answer <- result.map(provider.send(request))
+    let tokens = answer.input_tokens + answer.output_tokens
+    domain.Answer(..answer, output: select(answer.output, tokens))
+  })
 }
 
 /// A paid answer as it is stored. `input_digest` tells whether it answers the
