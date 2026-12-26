@@ -24,6 +24,7 @@ import hub/reply
 import hub/schedule_tool
 import hub/send_record
 import hub/send_reply
+import hub/session_search_tool
 import hub/split_task
 import hub/turn_access
 import hub/wake_tool
@@ -99,6 +100,8 @@ pub fn handle(request: Request, context: Context, turn_id: String) -> Response {
           run(context, gateway, call)
         }
         _, _, Some(engine) if granted -> memory_tools.run(context, engine, call)
+        _, _, _ if granted && name == session_search_tool.tool ->
+          session_search_tool.run(context, call, fn() { denied(context, grant) })
         _, _, _
           if granted
           && { name == wiki_tools.search_tool || name == wiki_tools.read_tool }

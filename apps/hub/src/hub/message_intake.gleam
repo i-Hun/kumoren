@@ -24,6 +24,7 @@ pub type Choice {
     model: Selection,
     agent: Option(fn(pog.Connection) -> Result(Nil, sessions.Refusal)),
   )
+  Automation(model: Selection)
 }
 
 /// Commit the choice, receipt and scheduling together. A correction already
@@ -45,7 +46,11 @@ pub fn accept(
       storage.Defect(detail) -> sessions.StoreDefect(detail)
     }
   })
-  let #(messages, turns) = sessions.in_transaction(tx)
+  let #(automated, agent) = case choice {
+    Choice(agent:, ..) -> #(False, agent)
+    Automation(_) -> #(True, None)
+  }
+  let #(messages, turns) = sessions.in_transaction(tx, automated)
   use receipt <- result.try(sessions.accept_message(
     messages,
     session_id:,
@@ -75,7 +80,7 @@ pub fn accept(
     read: fn() { stored_model.read(tx, session_id) },
     available:,
   ))
-  use _ <- result.try(case receipt, choice.agent {
+  use _ <- result.try(case receipt, agent {
     sessions.Accepted(..), Some(choose) -> choose(tx)
     sessions.Replayed(..), _ | sessions.Accepted(..), None -> Ok(Nil)
   })

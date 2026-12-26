@@ -16,6 +16,23 @@
         }
       }
     },
+    "/api/v1/session-search": {
+      "post": {
+        "summary": "Find a question or final reply in the person's own listed conversations, including teams they still belong to.",
+        "parameters": [{"$ref": "#/components/parameters/FormKey"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Literal text, ignoring case and surrounding whitespace. Not blank."}}, "additionalProperties": false}}}},
+        "responses": {
+          "200": {"description": "The newest 20 matching turns at most, one excerpt per turn.", "content": {"application/json": {"schema": {"type": "object", "required": ["matches"], "properties": {"matches": {"type": "array", "items": {"$ref": "#/components/schemas/SessionMatch"}}}, "additionalProperties": false}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"description": "invalid_query", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_query"]}}, "additionalProperties": false}}}},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/api/v1/sign-in": {
       "get": {
         "summary": "How a person signs in here: the local user with their token, a person of a company by following the link.",
@@ -2404,6 +2421,7 @@
       "Unavailable": {"description": "try_again", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["try_again"]}}, "additionalProperties": false}}}}
     },
     "schemas": {
+      "SessionMatch": {"type": "object", "required": ["name", "team", "turn_id", "source", "snippet", "link"], "properties": {"name": {"type": "string"}, "team": {"type": ["string", "null"]}, "turn_id": {"type": "string"}, "source": {"type": "string", "enum": ["question", "reply"]}, "snippet": {"type": "string", "maxLength": 320}, "link": {"type": "string", "description": "Same-origin path to the matching turn in the web app."}}, "additionalProperties": false},
       "AllowSandboxHost": {
         "type": "object", "required": ["event", "host"], "additionalProperties": false,
         "properties": {

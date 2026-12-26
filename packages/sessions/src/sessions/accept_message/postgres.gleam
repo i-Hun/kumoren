@@ -13,7 +13,7 @@ import storage
 pub fn store(db: pog.Connection) -> MessageStore {
   MessageStore(append: fn(message) {
     use tx <- storage.transaction(db, on_failure: store.store_error)
-    append(tx, message)
+    append(tx, message, automated: False)
   })
 }
 
@@ -22,6 +22,7 @@ pub fn store(db: pog.Connection) -> MessageStore {
 pub fn append(
   tx: pog.Connection,
   message: Message,
+  automated automated: Bool,
 ) -> Result(Stored, StoreError) {
   let session_id = domain.session_id(message)
   let request_key = domain.request_key(message)
@@ -45,6 +46,7 @@ pub fn append(
           sequence,
           request_key,
           domain.text(message),
+          automated,
         )),
       )
       use _ <- result.map(

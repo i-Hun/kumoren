@@ -50,6 +50,7 @@ pub fn personal(of: Operation, foreign: fn(Context) -> String) -> Nil {
   }
   case of.path {
     "/api/v1/sessions" -> list_conversations(of, context, start)
+    "/api/v1/session-search" -> search(of, context)
     _ -> change(of, Agent(context, root, root <> foreign(context), start))
   }
 }
@@ -97,6 +98,27 @@ fn list_conversations(
     try(without_scopes(rights.TryAgain), 503, ""),
     try(broken.owners_fail(context, storage.Defect("synthetic")), 500, ""),
     try(broken.owners_fail(context, storage.Unavailable), 503, ""),
+  ])
+}
+
+fn search(of: Operation, context: Context) -> Nil {
+  let ask = fn(query) {
+    openapi_calls.post(of.path, "search", [#("query", json.string(query))])
+  }
+  let request = ask(support.fresh("needle"))
+  let try = fn(status, request) {
+    openapi_calls.expect(context, of, status, request)
+  }
+  let failed = broken.owners_fail(context, storage.Unavailable)
+  openapi_calls.covered(of, [
+    try(200, request),
+    try(400, openapi_calls.raw(request, "{")),
+    try(401, openapi_calls.without_token(request)),
+    try(403, api_session_support.without_form_key(context, request)),
+    try(413, ask(string.repeat("x", 200_000))),
+    try(415, simulate.string_body(request, "search")),
+    try(422, ask(" ")),
+    openapi_calls.expect(failed, of, 503, request),
   ])
 }
 

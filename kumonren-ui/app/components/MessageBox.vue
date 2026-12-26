@@ -6,6 +6,7 @@ const {
   address,
   draft = undefined,
   turn = null,
+  autofocus = true,
 } = defineProps<{
   address: Address
   /** Where the unsent text is kept, if not by the address. */
@@ -13,6 +14,7 @@ const {
   /** The turn that goes on, if one does. */
   turn?: Turn | null
   placeholder: string
+  autofocus?: boolean
 }>()
 const emit = defineEmits<{ sent: [to: Address] }>()
 
@@ -147,7 +149,7 @@ async function send() {
       :disabled="chat.busy === 'send'"
       :maxrows="8"
       :ui="{ footer: 'flex-wrap' }"
-      autofocus
+      :autofocus="autofocus"
       @submit="send"
     >
       <template #footer>

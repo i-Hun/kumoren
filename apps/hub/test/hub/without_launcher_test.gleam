@@ -75,9 +75,9 @@ pub fn the_personal_agent_works_without_a_sandbox_test() -> Nil {
   let #(key, body) = support.open_and_claim(ctx, id)
   let signed = grant(ctx, body)
   assert signed.agent == "personal"
-  assert signed.tools == ["ask", "schedule"]
+  assert signed.tools == ["ask", "schedule", "session_search"]
   assert json.parse(body, decode.at(["tools"], decode.list(decode.string)))
-    == Ok(["ask", "schedule"])
+    == Ok(signed.tools)
   assert sandbox(body) == None
   let assert #(200, _) = finish(ctx, turn(body, key))
   assert support.states(ctx, id) == [sessions.Done("{\"text\":\"done\"}", "")]

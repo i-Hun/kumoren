@@ -107,6 +107,38 @@ pub fn the_agent_of_a_team_hears_of_recall_alone_test() -> Nil {
   assert !string.contains(prompt, "remember")
 }
 
+pub fn session_search_is_a_claimed_read_with_only_a_query_test() -> Nil {
+  let #(_, plain) = asked([])
+  assert !list.contains(plain, "session_search")
+  let args = "{\"query\":\"pilot\"}"
+  let hub = hub("session_search", args)
+  let _ = fake_hub.run(hub.send, claimed(["session_search"]))
+  let calls = hub.calls()
+  process.kill(hub.pid)
+  let assert [first, second] =
+    list.filter(calls, fn(call) { fake_hub.action(call) == "model-calls" })
+  let assert Ok(input) =
+    json.parse(first.body, decode.at(["input"], decode.string))
+  let schema = {
+    use name <- decode.field("name", decode.string)
+    use parameters <- decode.field("parameters", {
+      use required <- decode.field("required", decode.list(decode.string))
+      use extra <- decode.field("additionalProperties", decode.bool)
+      decode.success(#(required, extra))
+    })
+    decode.success(#(name, parameters))
+  }
+  let functions = decode.list(decode.at(["function"], schema))
+  let assert Ok(offered) = json.parse(input, decode.at(["tools"], functions))
+  assert list.key_find(offered, "session_search") == Ok(#(["query"], False))
+  let assert [sent] =
+    list.filter(calls, fn(call) { fake_hub.action(call) == "send" })
+  assert sent.token == "turn-token"
+  assert json.parse(sent.body, decode.at(["arguments"], decode.string))
+    == Ok(args)
+  assert string.contains(second.body, "kept")
+}
+
 pub fn both_go_to_the_hub_test() -> Nil {
   use #(name, arguments) <- list.each([
     #("recall", "{\"query\":\"the decision\"}"),

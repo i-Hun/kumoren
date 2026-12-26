@@ -5,6 +5,7 @@ import { pathOf } from '~/utils/conversationApi'
 
 const { address } = defineProps<{ address: Address }>()
 
+const route = useRoute()
 const chat = useChatStore()
 const conversations = useConversationsStore()
 const agents = useAgents()
@@ -14,6 +15,7 @@ const messages = computed(() =>
   (chat.conversation?.messages ?? []).map((message) => ({
     ...message,
     ...splitMessage(message.text),
+    anchor: message.turn ? `turn-${message.turn.turn_id}` : undefined,
     given: chat.files.filter(({ turn_id }) => turn_id && turn_id === message.turn?.turn_id),
   })),
 )
@@ -83,10 +85,21 @@ function watchScroll() {
   atEnd = scrollHeight - scrollTop - clientHeight < 80
 }
 
-// Follows the reply, unless the person has scrolled up to read.
+// A link may arrive before the messages or point elsewhere in the open conversation.
+// Later readings and live replies must not take the person away from that turn.
 watch(
-  [() => chat.conversation, () => chat.files, () => chat.liveText],
-  () => {
+  [() => chat.conversation, () => route.hash, () => chat.files, () => chat.liveText],
+  ([conversation, hash], [before, previous]) => {
+    if (conversation && (!before || hash !== previous)) {
+      const turn = hash.startsWith('#turn-') && document.getElementById(hash.slice(1))
+      if (turn && scroller.value?.contains(turn)) {
+        atEnd = false
+        turn.focus({ preventScroll: true })
+        turn.scrollIntoView()
+        return
+      }
+      atEnd = true
+    }
     if (atEnd && scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
   },
   { flush: 'post' },
@@ -130,7 +143,18 @@ watch(
           <div><UButton to="/">New conversation</UButton></div>
         </template>
         <p v-else-if="!chat.conversation && !chat.readProblem" class="text-muted">Loading…</p>
-        <template v-for="message in messages" :key="message.sequence">
+        <div
+          v-for="message in messages"
+          :id="message.anchor"
+          :key="message.sequence"
+          :tabindex="message.anchor ? -1 : undefined"
+          class="grid scroll-mt-5 grid-cols-1 gap-4"
+          :class="
+            message.anchor &&
+            route.hash === `#${message.anchor}` &&
+            'relative -mx-3 rounded-lg bg-selected px-3 py-2 before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-lead'
+          "
+        >
           <article
             :id="String(message.sequence)"
             class="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3"
@@ -175,7 +199,7 @@ watch(
               />
             </div>
           </div>
-        </template>
+        </div>
       </div>
     </div>
     <footer v-if="!chat.missing" class="px-3 pb-3 md:px-8 md:pb-5">
@@ -183,6 +207,7 @@ watch(
         <MessageBox
           :address="address"
           :turn="chat.liveTurn"
+          :autofocus="!route.hash.startsWith('#turn-')"
           :placeholder="chat.liveTurn ? 'Add a correction' : 'Ask a follow-up'"
           @sent="atEnd = true"
         />

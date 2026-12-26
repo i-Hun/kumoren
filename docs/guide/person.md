@@ -1,16 +1,17 @@
 # Use Kumonren
 
-Open the address that your company gave you and sign in. On your own computer it is <http://127.0.0.1:4000/app/> with the token from the install.
+Sign in at your company’s address or locally at <http://127.0.0.1:4000/app/> with the installation token.
 
 ## Chat
 
-- **New conversation:** say what the agent should do. Choose your personal agent or the agent of a team, and the model if there are several. A conversation keeps its model.
-- **While it works** you can send a correction, or press **Stop**.
-- **Dictate** with the microphone button, if your operator set up dictation.
-- **Under the message box** you see the state and what the conversation has cost.
-- The menu of a conversation renames it or removes it from your list. Removing hides it; it deletes nothing.
+- **New conversation:** choose a personal or team agent and, if available, a model. The conversation keeps that model. Describe the task.
+- Send corrections while it works, or press **Stop**.
+- Dictate by microphone if enabled.
+- Status and cost appear below the message box.
+- Rename or hide conversations from their menu. Hiding deletes nothing.
+- Search your conversations or ask your agent. Open a result at the matching turn.
 
-Sometimes the agent asks a question with a few answers. Pick one or write your own. Without an answer before the time shown, it goes on with the default.
+When asked, choose or write an answer. The default applies at the deadline.
 
 ## Your instructions
 

@@ -68,7 +68,8 @@ pub fn a_cycle_message_that_a_turn_absorbed_is_sent_again_test() -> Nil {
     accepting(world, fn(accept, session_id, key, text, name) {
       case string.contains(text, again) {
         True -> {
-          let assert Ok(_) = accept(session_id, key <> "-s", during, name)
+          let assert Ok(_) =
+            world.context.accept_message(session_id, key <> "-s", during, name)
           accept(session_id, key, text, name)
         }
         False -> accept(session_id, key, text, name)
@@ -295,11 +296,16 @@ fn accepting(
   send: fn(context.AcceptMessage, String, String, String, String) ->
     Result(sessions.Receipt, sessions.Refusal),
 ) -> World {
-  let accept = world.context.accept_message
   let context =
-    Context(..world.context, accept_message: fn(session_id, key, text, name) {
-      send(accept, session_id, key, text, name)
-    })
+    Context(
+      ..world.context,
+      accept_with_choice: fn(session_id, key, text, name, choice) {
+        let accept = fn(id, request, body, sandbox) {
+          world.context.accept_with_choice(id, request, body, sandbox, choice)
+        }
+        send(accept, session_id, key, text, name)
+      },
+    )
   World(..world, context:)
 }
 

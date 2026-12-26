@@ -67,6 +67,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/session-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find a question or final reply in the person's own listed conversations, including teams they still belong to. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Literal text, ignoring case and surrounding whitespace. Not blank. */
+                        query: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The newest 20 matching turns at most, one excerpt per turn. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            matches: components["schemas"]["SessionMatch"][];
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_query */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_query";
+                        };
+                    };
+                };
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sign-in": {
         parameters: {
             query?: never;
@@ -9198,6 +9264,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SessionMatch: {
+            name: string;
+            team: string | null;
+            turn_id: string;
+            /** @enum {string} */
+            source: "question" | "reply";
+            snippet: string;
+            /** @description Same-origin path to the matching turn in the web app. */
+            link: string;
+        };
         AllowSandboxHost: {
             /** @description Id of the network_denied action. */
             event: number;

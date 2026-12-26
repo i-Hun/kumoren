@@ -24,6 +24,7 @@ import hub/access_record
 import hub/context.{type Context}
 import hub/guard
 import hub/memory_consent
+import hub/message_intake
 import hub/record
 import hub/run_delivery
 import people
@@ -181,11 +182,12 @@ fn send(
       |> result.replace_error(Later)
   })
   use receipt <- result.try(
-    context.accept_message(
+    context.accept_with_choice(
       session_id,
       "trigger-" <> waiting.trigger_id <> "-" <> int.to_string(waiting.slot),
       message,
       sandbox_name,
+      message_intake.Automation(message_intake.Operator),
     )
     |> result.map_error(not_accepted),
   )

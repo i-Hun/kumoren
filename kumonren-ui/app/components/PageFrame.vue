@@ -17,9 +17,24 @@ watch(
   () => route.fullPath,
   () => (menu.value = false),
 )
+let fragment: HTMLElement | null = null
+
 /** Also when the page of the link is the open one, and the address does not change. */
 function closeAfterChoice({ target }: MouseEvent) {
-  if ((target as Element).closest('a')) menu.value = false
+  const link = (target as Element).closest('a')
+  if (!link) return
+  if (link.hash && link.pathname === window.location.pathname) {
+    fragment = document.getElementById(link.hash.slice(1))
+  }
+  menu.value = false
+}
+
+// A jump within the page must not give the focus back to the menu button.
+function focusChoice(event: Event) {
+  if (!fragment) return
+  event.preventDefault()
+  fragment.focus({ preventScroll: true })
+  fragment = null
 }
 </script>
 
@@ -37,6 +52,7 @@ function closeAfterChoice({ target }: MouseEvent) {
           side="left"
           title="Menu"
           description="Pages and your account"
+          :content="{ onCloseAutoFocus: focusChoice }"
           :ui="{ content: 'max-w-menu' }"
         >
           <UButton

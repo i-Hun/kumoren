@@ -41,6 +41,7 @@ pub fn words_of_the_person_and_of_the_model_are_not_from_outside_test() -> Nil {
 pub fn the_result_of_any_other_tool_is_from_outside_test() -> Nil {
   use tool <- list.each([
     "send", "call_tool", "find_tools", "bash", "read", "skills", "read_result",
+    "session_search",
   ])
   assert after(tool, "text")
 }

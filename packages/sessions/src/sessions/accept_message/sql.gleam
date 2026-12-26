@@ -82,14 +82,15 @@ pub fn insert_message(
   arg_2: Int,
   arg_3: String,
   arg_4: String,
+  arg_5: Bool,
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- The parent is already locked. A stopping turn keeps the slot but cannot
 -- accept more corrections, and neither does one that waits for a person: the
 -- message is the next one. A lease change does not change the target.
-insert into sessions.message (session_id, sequence, request_key, body, delivery, target_turn_id)
-select s.session_id, $2, $3, $4,
+insert into sessions.message (session_id, sequence, request_key, body, automated, delivery, target_turn_id)
+select s.session_id, $2, $3, $4, $5,
        case when active.turn_id is null then 'next' else 'current' end, active.turn_id
 from sessions.session s
 left join lateral (
@@ -105,6 +106,7 @@ where s.session_id = $1;
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.text(arg_4))
+  |> pog.parameter(pog.bool(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

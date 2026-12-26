@@ -16,7 +16,7 @@ function left(event: FocusEvent) {
 onBeforeUnmount(() => {
   const at = document.activeElement
   if (!held || (at !== document.body && !panel.value?.contains(at))) return
-  const region = panel.value?.parentElement?.closest<HTMLElement>('[tabindex]')
+  const region = panel.value?.parentElement?.closest<HTMLElement>('[tabindex="0"]')
   region?.focus({ preventScroll: true })
 })
 </script>

@@ -1,6 +1,6 @@
 # Comparison with Omnara and OpenClaw Enterprise
 
-Checked on 26 December 2026: [Omnara `8e09e96a`](https://github.com/omnara-ai/omnara/tree/8e09e96a/docs), [OCE `d9740ab`](https://github.com/openclaw/openclaw-enterprise/tree/d9740ab/docs), Kumonren `main` `fbbb850`. Competitor cells come from documentation and source; nothing of theirs was run. For Kumonren `yes` means code on `main`, reachable in an app and tested in CI, not necessarily [tried against the real service](#not-tried-against-real-services). `partial` and `no` are gaps; `none` means no issue yet. Cards are the maintainer's work queue. Read it again at each acceptance.
+Checked 26 December 2026: [Omnara `8e09e96a`](https://github.com/omnara-ai/omnara/tree/8e09e96a/docs), [OCE `d9740ab`](https://github.com/openclaw/openclaw-enterprise/tree/d9740ab/docs), Kumonren `main` `fbbb850`. Competitors: documentation and source only, not run. Kumonren `yes`: on `main`, app-accessible and CI-tested, not necessarily [service-tested](#not-tried-against-real-services). `partial` and `no` mark gaps; `none` means no issue yet. Recheck the maintainer's queue (cards) at each acceptance.
 
 ## Chat and clients
 
@@ -11,6 +11,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Web chat with live replies, steps, Stop, approvals | yes | yes (runtime UI) | yes |  |
 | Markdown replies | yes | yes | yes |  |
 | List, rename and delete conversations | partial | yes | yes |  |
+| Find past questions and replies (Hermes: yes) | not checked | not checked | yes, owner and agent | #487 |
 | Files attached and handed back | yes | yes | yes |  |
 | Questions to the person with choices | yes | yes | yes |  |
 | Voice dictation | no | partial | yes |  |
@@ -85,7 +86,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Memory screen | yes | partial | yes |  |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
+- Kumonren shares agents with teams, not individuals. By default, agent cards finish without review. Goal judges see only result text. Memory search requires an engine. Imports accept native JSON and Hermes exports. Skill suggestions are web-only.
 
 ## Sandbox, machines, keys
 

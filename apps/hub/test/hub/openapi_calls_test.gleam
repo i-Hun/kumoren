@@ -159,7 +159,8 @@ fn other_operation(of: Operation) -> Nil {
     Delete, "/api/v1/sessions/{name}/content" -> own_erasure(of)
     _, "/api/v1/sign-in" | _, "/api/v1/browser-session" | _, "/api/v1/me" ->
       openapi_browser_session_calls.session_operation(of)
-    Get, "/api/v1/sessions"
+    Post, "/api/v1/session-search"
+    | Get, "/api/v1/sessions"
     | Delete, "/api/v1/sessions/{name}"
     | Put, "/api/v1/sessions/{name}/title"
     -> openapi_conversation_calls.personal(of, foreign)

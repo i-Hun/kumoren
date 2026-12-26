@@ -109,7 +109,7 @@ describe('what a reply must not do', () => {
     }
   })
 
-  it('links only absolute web and mail addresses', async () => {
+  it('opens absolute web and mail addresses in a new tab', async () => {
     const view = await show('[a](https://a.example/?q=1&amp;r=2) [b](mailto:b@example.com)')
     const [web, mail] = view.findAll('a')
     expect(web!.attributes()).toMatchObject({
@@ -128,14 +128,65 @@ describe('what a reply must not do', () => {
     'data:text/html,x',
     'vbscript:x',
     '/app/teams',
+    '/app/c/one#turn-',
+    '/app/c/one#turn-first.',
+    '/app/t/ops/two#turn-first?',
+    '/app/t/ops/two#turn-first/more',
+    '/app/c/one#turn-first?next=elsewhere',
+    '/app/t/ops%2Fother/two#turn-first',
+    '/app/c/..#turn-first',
     'teams',
     '//evil.example',
+    '//evil.example/app/c/one#turn-first',
+    'javascript:/app/c/one#turn-first',
   ])('shows only the text of a link or image to %s', async (address) => {
     const view = await show(
       `[label](${address}) ![picture](${address})\n\n[r][1]\n\n[1]: ${address}`,
     )
     expect(view.find('a, img').exists()).toBe(false)
     for (const part of ['label', 'picture', 'r']) expect(view.text()).toContain(part)
+  })
+
+  it.each(['/app/c/one_2#turn-9a', '/app/t/team-A/work#turn-abc_23'])(
+    'links both a bare and a labeled turn at %s in the current tab',
+    async (address) => {
+      const view = await show(`${address}. [See **earlier** *notes*](${address})`)
+      const links = view.findAll('a')
+      expect(links.map((link) => link.attributes('href'))).toEqual([address, address])
+      expect(links.map((link) => link.text())).toEqual([address, 'See earlier notes'])
+      expect(view.get('a strong').text()).toBe('earlier')
+      expect(view.get('a em').text()).toBe('notes')
+      expect(view.find('a[target="_blank"]').exists()).toBe(false)
+    },
+  )
+
+  it('resolves a turn reference without repeating its definition or linking its label twice', async () => {
+    const address = '/app/t/ops/two#turn-first'
+    const view = await show(`[See **${address}**][source]\n\n[source]: ${address}`)
+    expect(view.findAll('a').map((link) => link.attributes('href'))).toEqual([address])
+    expect(view.get('a strong').text()).toBe(address)
+    expect(view.text()).toBe(`See ${address}`)
+  })
+
+  it('links a bare turn in prose, never in code or another link label', async () => {
+    const turn = '/app/c/research#turn-first'
+    const view = await show(
+      [
+        `Notes: ${turn}.`,
+        `\`${turn}\``,
+        `\`\`\`\n${turn}\n\`\`\``,
+        `[**${turn}**](https://example.com)`,
+        `[${turn}](javascript:alert)`,
+      ].join('\n\n'),
+    )
+    expect(view.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      turn,
+      'https://example.com/',
+    ])
+    expect(view.get('a strong').text()).toBe(turn)
+    expect(view.find('code a, pre a, a a').exists()).toBe(false)
+    expect(view.get('p code').text()).toBe(turn)
+    expect(view.get('pre').text()).toBe(turn)
   })
 
   it('fetches no image by itself', async () => {

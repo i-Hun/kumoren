@@ -136,7 +136,7 @@ const current = 'bg-default text-highlighted ring ring-default'
       <!-- A new one for another person: an open dialog has the words of the last. -->
       <ConversationList
         :key="session.person?.id"
-        class="min-h-40 flex-1 overflow-y-auto rounded-lg bg-default lg:hidden"
+        class="min-h-40 flex-1 overflow-y-auto rounded-lg bg-default has-data-searching:min-h-96 lg:hidden"
       />
     </div>
     <div class="flex items-center gap-2.5 pl-1.5 text-sm font-medium">

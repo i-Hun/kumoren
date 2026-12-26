@@ -2,6 +2,7 @@
 import type { Token, Tokens } from 'marked'
 import type { VNodeChild } from 'vue'
 import CodeBlock from './CodeBlock.vue'
+import TurnLink from './TurnLink.vue'
 import { characters, linkAddress, readReply } from '~/utils/markdown'
 
 /**
@@ -15,13 +16,31 @@ const tokens = computed(() => readReply(text))
 const prose = 'max-w-prose wrap-anywhere'
 const sides = { left: 'text-left', center: 'text-center', right: 'text-right' }
 
+const linkStyle = 'text-lead underline underline-offset-3 hover:decoration-2'
+
+// Only complete local turn addresses in prose. The capture keeps each
+// address at an odd index, with the surrounding text at even indices.
+const turnAddress =
+  /(?<=^|[\s("'`])(\/app\/(?:c|t\/[\w-]+)\/[\w-]+#turn-[\w-]+)(?=$|[\s)"'`]|[.,;:!?](?:\s|$))/
+
+// In a Markdown destination even trailing punctuation belongs to the address.
+const isTurnAddress = (href: string) => turnAddress.exec(href)?.[0] === href
+
+function proseText(value: string, linked: boolean): VNodeChild {
+  const text = characters(value)
+  if (linked || !text.includes('/app/')) return text
+  return text
+    .split(turnAddress)
+    .map((part, index) => (index % 2 ? h(TurnLink, { link: part, class: linkStyle }) : part))
+}
+
 function link(address: string | null, content: VNodeChild): VNodeChild {
   if (!address) return content
   const attributes = {
     href: address,
     target: '_blank',
     rel: 'noopener noreferrer',
-    class: 'text-lead underline underline-offset-3 hover:decoration-2',
+    class: linkStyle,
   }
   return h('a', attributes, [content])
 }
@@ -34,7 +53,7 @@ function line(parts: Token[], linked = false): VNodeChild[] {
 function inline(token: Tokens.Generic, linked: boolean): VNodeChild {
   switch (token.type) {
     case 'text':
-      return token.tokens ? line(token.tokens, linked) : characters(token.text)
+      return token.tokens ? line(token.tokens, linked) : proseText(token.text, linked)
     case 'escape':
       return token.text
     case 'strong':
@@ -46,8 +65,11 @@ function inline(token: Tokens.Generic, linked: boolean): VNodeChild {
     case 'br':
       return h('br')
     case 'link': {
+      if (!linked && isTurnAddress(token.href)) {
+        return h(TurnLink, { link: token.href, class: linkStyle }, () => line(token.tokens!, true))
+      }
       const address = linked ? null : linkAddress(token.href)
-      return link(address, line(token.tokens!, linked || address !== null))
+      return link(address, line(token.tokens!, true))
     }
     case 'image': {
       // An image would be fetched by itself, so it is only a link to it.
@@ -102,7 +124,9 @@ function blocks(parts: Token[]): VNodeChild[] {
         return h('p', { class: `${prose} whitespace-pre-wrap` }, token.raw.trimEnd())
       case 'def':
         // The definition of a link is not text, unless no link can come of it.
-        return linkAddress(token.href) ? null : h('p', { class: prose }, token.raw.trimEnd())
+        return isTurnAddress(token.href) || linkAddress(token.href)
+          ? null
+          : h('p', { class: prose }, token.raw.trimEnd())
       // The line of an item of a tight list, and the box of a task.
       case 'text':
       case 'checkbox':

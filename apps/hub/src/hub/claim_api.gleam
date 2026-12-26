@@ -20,6 +20,7 @@ import hub/opening
 import hub/own_instructions
 import hub/reply
 import hub/send
+import hub/session_search_tool
 import hub/split_guard
 import hub/split_parts
 import hub/split_rights
@@ -110,6 +111,12 @@ pub fn claim(request: Request, context: Context) -> Response {
                           right,
                           sandbox_name,
                         ),
+                        session_search_tool.offered(
+                          context,
+                          session_id,
+                          turn_id,
+                          option.is_some(written),
+                        ),
                         instructions,
                         wiki_tools.offered(
                           context,
@@ -118,7 +125,12 @@ pub fn claim(request: Request, context: Context) -> Response {
                           right.team,
                         )
                       {
-                        Ok(memory), Ok(schedule), Ok(instructions), Ok(pages) ->
+                        Ok(memory),
+                          Ok(schedule),
+                          Ok(search),
+                          Ok(instructions),
+                          Ok(pages)
+                        ->
                           grant(
                             context,
                             turn_id,
@@ -129,10 +141,10 @@ pub fn claim(request: Request, context: Context) -> Response {
                             right.team,
                             written,
                             splits,
-                            list.flatten([memory, schedule, pages]),
+                            list.flatten([memory, schedule, search, pages]),
                             instructions,
                           )
-                        _, _, _, _ -> reply.problem("try_again", 503)
+                        _, _, _, _, _ -> reply.problem("try_again", 503)
                       }
                     },
                   )
@@ -242,7 +254,7 @@ fn grant(
   team: Option(String),
   written: Option(Answering),
   splits: Bool,
-  memory: List(String),
+  personal_tools: List(String),
   instructions: String,
 ) -> Response {
   let #(agent, tools) = case context.reports {
@@ -252,7 +264,7 @@ fn grant(
   let tools =
     agent_powers.granted(
       option.map(written, fn(written) { written.agent }),
-      list.append(offered(context, tools, splits), memory),
+      list.append(offered(context, tools, splits), personal_tools),
       for_servers: tools_api.is_ours,
     )
   let grant =
