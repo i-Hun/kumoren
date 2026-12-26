@@ -14,11 +14,11 @@ Sometimes the agent asks a question with a few answers. Pick one or write your o
 
 ## Your instructions
 
-**Your instructions** (`/app/instructions`) tell your personal agent once how to work with you: tone, language, habits. It follows them from your next message; agents of teams do not get them. They give it no right and switch off no question. A text may have 4,000 characters, and earlier versions stay.
+Set tone, language and habits in **Your instructions** (`/app/instructions`, up to 4,000 characters). Only your personal agent receives them, starting with your next message. They grant no rights or exemptions from questions. Earlier versions remain available.
 
 ## Wiki
 
-**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
+**Wiki** (`/app/wiki`, off by default) holds sourced pages about projects and people. Your agent reads them. Personal pages are private; team pages are for members only.
 
 ## Approvals
 
@@ -28,7 +28,7 @@ When one asks, the card shows exactly what would be done. **Approve** allows tha
 
 ## Your accounts
 
-Some tools work in your name, for example in GitLab. **Your accounts** (`/app/connections`) shows them: connect, disconnect or leave one out. The agent sees there only what you may see.
+In **Your accounts** (`/app/connections`), connect, disconnect or skip tools that act as you, such as GitLab. The agent can see only what you can see.
 
 ## Files
 
@@ -36,37 +36,37 @@ Attach files with the paper clip and ask about them. The agent gives its results
 
 ## Skills
 
-A skill is written instructions, with tables or templates, that agents follow for a kind of work.
+Skills give agents instructions for specific jobs, sometimes with tables or templates.
 
-- **Skills** (`/app/skills`) finds those you may use and lets you write your own. **Import skills** there takes ready ones from a commit of a repository or an archive, as drafts.
-- A new version is a draft. **Send to review**, then whoever may publish it (for your own skill, you) presses **Publish** and **Put in use**.
+- Find available skills or write yours in **Skills** (`/app/skills`). **Import skills** creates drafts from a repository commit or archive.
+- New versions start as drafts. **Send to review**. The publisher (you for personal skills) selects **Publish**, then **Put in use**.
 - To change somebody else's skill, open it and **Propose a change**. The answer is under **Proposed changes**.
 - After work with several steps your agent may suggest a skill. Nothing is saved until you press **Keep for me**; with the agent of a team you can also send it to the team for review. The suggestion shows in the web only.
 - You can share a skill that you publish with a team.
 
 ## Agents
 
-An agent is one text for one job: what to do, and the tools and skills for it. It gives you no rights beyond your own.
+An agent’s text defines one job, its tools and skills. Your permissions still apply.
 
 - **New conversation:** choose it under **Written agent**. A conversation keeps its agent.
 - **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
-- Review, publishing and going back to an older version work as for a skill.
+- Review, publish and restore versions as for skills.
 
 ## Memory
 
-Ask your personal agent to remember something, and it can find it in later conversations. The agent of a team only reads memory. After a tool has brought outside text into the conversation, you are asked before it remembers. This works only where your operator has set up memory.
+If your operator enabled memory, ask your personal agent to remember details across conversations. Team agents only read memory. After tools introduce outside text, you must confirm before the agent remembers anything.
 
 **Memory** shows everything that is kept about you, and where each record is from: you wrote it, your agent wrote it, or somebody shared it. There you search, add, correct and delete your records. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file. Search works only where your operator has set up memory.
 
 ## Team board
 
-A team lead or administrator adds people to a team under **Teams**. Each team has a board.
+Each team has a board. Leads and administrators add members under **Teams**.
 
-1. **New task:** a title, what to do, and who does it: a member or the agent.
-2. For the agent choose the mode. **Classic** is one turn. **Goal** works until a check passes: you give the criterion and, if you like, a command, a cycle limit, a budget and a deadline ([ADR-0076](../adr/0076-classic-and-goal-cards.md)).
-3. **Waits for** holds a task back until others are done.
-4. **Start** it, or **Schedule** it for later.
+1. **New task:** enter a title and instructions. Assign a member or the agent.
+2. Choose the agent’s mode: **Classic** takes one turn; **Goal** runs until a check passes. Specify the criterion and optionally a command, cycle limit, budget and deadline ([ADR-0076](../adr/0076-classic-and-goal-cards.md)).
+3. **Waits for** blocks a task until its dependencies finish.
+4. **Start** now or **Schedule** for later.
 
 A task in review waits for a person: **Accept** it, or **Send back** with what to change. Where agents ask nothing, a task of an agent ends without review.
 
@@ -78,7 +78,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 **Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits. The page shows the past starts, pauses and removes. For events it shows the address and the secret for the program once. Your own agent can also schedule when you ask it.
 
-**A review of every pull request.** Connect your account of the forge in **Your accounts**, allow **Work while you are away**, and make a trigger on an event that says what to review and to answer in the pull request. Under **Only when this field** name the field and the values that should start it:
+**Review every pull request.** Connect the forge in **Your accounts** and allow **Work while you are away**. Create an event trigger specifying what to review and where to reply (in the pull request). Set **Only when this field** as follows:
 
 | Forge | Check | Field, values | In the forge |
 |---|---|---|---|
