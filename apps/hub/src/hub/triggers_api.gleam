@@ -16,6 +16,7 @@ import hub/key_answers
 import hub/keys_api
 import hub/record
 import hub/reply
+import hub/run_delivery
 import hub/trigger_body
 import hub/trigger_loop
 import people.{type Person}
@@ -65,13 +66,23 @@ pub fn create(
     cron:,
     zone:,
     event:,
+    report:,
   ) = body
-  case trigger_body.plan(at, cron, zone, event), event, context.event_secret {
-    Error(trigger_body.NoPlan(code)), _, _ -> reply.problem(code, 422)
-    Ok(_), Some(_), None -> reply.problem("events_off", 409)
-    Ok(plan), _, _ -> {
-      let draft = triggers.draft(team, name, prompt, conversation, plan, script)
+  let report = triggers.report_named(report)
+  case
+    trigger_body.plan(at, cron, zone, event),
+    report,
+    event,
+    context.event_secret
+  {
+    Error(trigger_body.NoPlan(code)), _, _, _ -> reply.problem(code, 422)
+    Ok(_), Error(_), _, _ -> reply.problem("invalid_report", 422)
+    Ok(_), _, Some(_), None -> reply.problem("events_off", 409)
+    Ok(plan), Ok(report), _, _ -> {
+      let draft =
+        triggers.draft(team, name, prompt, conversation, plan, script, report)
       let made = {
+        use Nil <- result.try(may_report(context, person, report))
         use Nil <- result.try(has_sandbox(context, script))
         use Nil <- result.try(may_use(context, person, team))
         use Nil <- result.try(is_there(context, person, team, conversation))
@@ -126,6 +137,20 @@ fn may_use(
       Ok(Nil)
     }
   }
+}
+
+fn may_report(
+  context: Context,
+  person: Person,
+  report: triggers.Report,
+) -> Result(Nil, Response) {
+  run_delivery.ready(context, person.id, report)
+  |> result.map_error(fn(reason) {
+    case reason {
+      run_delivery.NotReady(code) -> reply.problem(code, 409)
+      run_delivery.NotRead -> reply.problem("try_again", 503)
+    }
+  })
 }
 
 /// A script runs in a sandbox.
@@ -304,6 +329,7 @@ fn view(trigger: triggers.Trigger) -> Json {
         #("next_at", json.nullable(trigger.next_at, key_answers.time)),
         #("paused", json.bool(trigger.paused)),
         #("script", json.nullable(trigger.script, json.string)),
+        #("report", json.string(triggers.report_name(trigger.report))),
       ],
       plan,
       event,
@@ -338,5 +364,28 @@ fn run_view(run: triggers.Run) -> Json {
       #("note", json.string(note)),
     ]
   }
-  json.object([#("planned_at", key_answers.time(run.planned_at)), ..outcome])
+  let delivery = case run.delivery {
+    None -> []
+    Some(triggers.Pending(note: "")) -> delivered("waiting", [])
+    Some(triggers.Pending(note:)) ->
+      delivered("waiting", [#("delivery_note", json.string(note))])
+    Some(triggers.Delivered) -> delivered("delivered", [])
+    Some(triggers.Silent) -> delivered("quiet", [])
+    Some(triggers.Failed(note:)) ->
+      delivered("failed", [#("delivery_note", json.string(note))])
+  }
+  json.object(
+    list.flatten([
+      [#("planned_at", key_answers.time(run.planned_at))],
+      outcome,
+      delivery,
+    ]),
+  )
+}
+
+fn delivered(
+  state: String,
+  note: List(#(String, Json)),
+) -> List(#(String, Json)) {
+  [#("delivery", json.string(state)), ..note]
 }
