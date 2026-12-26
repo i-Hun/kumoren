@@ -9,12 +9,18 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import mcp_hub/secret_store.{type Failure, Unfit}
 
 /// Opens the keys. It never appears in an error or a log.
 pub opaque type Vault {
   /// Functions, so that nothing prints a key by accident. `previous` only opens,
-  /// while the secret is being changed.
-  Vault(key: fn() -> BitArray, previous: Option(fn() -> BitArray))
+  /// while the secret is being changed. `store` reads the secret store of the
+  /// company at a place, when there is one.
+  Vault(
+    key: fn() -> BitArray,
+    previous: Option(fn() -> BitArray),
+    store: Option(fn(String) -> Result(String, Failure)),
+  )
 }
 
 pub type Owner {
@@ -76,13 +82,57 @@ const taken_headers = [
 /// before.
 pub fn vault(secret: String) -> Result(Vault, VaultError) {
   use key <- result.map(key_of(secret))
-  Vault(key, None)
+  Vault(key, None, None)
 }
 
 /// Opens what the secret before this one has sealed, too.
 pub fn accepting(vault: Vault, previous: String) -> Result(Vault, VaultError) {
   use key <- result.map(key_of(previous))
   Vault(..vault, previous: Some(key))
+}
+
+/// Reads the keys that stay in the secret store with `store`.
+pub fn reading_from(
+  vault: Vault,
+  store: fn(String) -> Result(String, Failure),
+) -> Vault {
+  Vault(..vault, store: Some(store))
+}
+
+/// Starts what is sealed in place of a shared key that stays in the store. No
+/// key starts so: `valid_value` refuses the character.
+const in_store = "\u{1}"
+
+/// What to seal for a key that stays at this place.
+pub fn stored_at(place: String) -> String {
+  in_store <> place
+}
+
+/// The shared key that the opened text means: the text itself, or what the
+/// secret store holds now at the place that it names.
+pub fn value(vault: Vault, text: String) -> Result(String, Failure) {
+  case text {
+    "\u{1}" <> place -> from_store(vault, place)
+    _ -> Ok(text)
+  }
+}
+
+/// Refuses what no header can carry.
+pub fn from_store(vault: Vault, place: String) -> Result(String, Failure) {
+  use read <- result.try(case vault.store {
+    Some(read) -> Ok(read)
+    None -> Error(Unfit("no secret store is set up"))
+  })
+  use value <- result.try(read(place))
+  case valid_value(value) {
+    True -> Ok(value)
+    False ->
+      Error(Unfit(
+        "what stands at "
+        <> place
+        <> " is no key: visible ASCII, up to 8 KB, no space at an end",
+      ))
+  }
 }
 
 fn key_of(secret: String) -> Result(fn() -> BitArray, VaultError) {

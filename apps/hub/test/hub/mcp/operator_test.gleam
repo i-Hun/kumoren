@@ -15,8 +15,8 @@ import gleam/string
 import hub/action_log_support
 import hub/company_people
 import hub/mcp/operator.{
-  Change, ForgetKey, KeepKey, ListServers, PublishServer, ReadServer, ResealKeys,
-  SwitchServer,
+  Change, ForgetKey, KeepKey, KeepKeyFromStore, ListServers, PublishServer,
+  ReadServer, ResealKeys, SwitchServer,
 }
 import hub/mcp/settings
 import hub/support
@@ -215,6 +215,15 @@ pub fn a_command_is_read_whole_test() -> Nil {
     == Ok(Change("ada", "company", "crm", SwitchServer(to: mcp_hub.off)))
   assert operator.parse(["key", "ada", "company", "crm", "x-key", "f"])
     == Ok(Change("ada", "company", "crm", KeepKey("x-key", "f")))
+  assert operator.parse([
+      "key-from-store", "ada", "company", "crm", "x-key", "kv/data/crm#k",
+    ])
+    == Ok(Change(
+      "ada",
+      "company",
+      "crm",
+      KeepKeyFromStore("x-key", "kv/data/crm#k"),
+    ))
   // A key as an argument is no way to give it.
   assert operator.parse(["key", "ada", "company", "crm", "x-key", "f", "k"])
     == Error(

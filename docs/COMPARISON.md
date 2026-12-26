@@ -101,7 +101,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Allowed API from the sandbox with an injected key | partial | yes | no | #289 t_542f9f07 |
 | A person's own machine | yes | partial | no | #290 t_0c708840 |
 | Keys encrypted at rest | yes | yes | yes |  |
-| External secret store | no | yes | no | none |
+| External secret store | no | yes | partial | #454 |
 | Rotation of the sealing secret | partial | partial | yes |  |
 
 - Omnara's Docker pools are for demos and it has no Kubernetes provider, but it offers [cloud sandboxes](#not-taken). OCE's Compose driver rejects new agents' authentication.
