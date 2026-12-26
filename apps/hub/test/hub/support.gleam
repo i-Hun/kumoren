@@ -91,6 +91,9 @@ pub fn without_database(
     ..context.build(db, configuration(), option.None),
     access_token: token,
     accept_message:,
+    accept_with_choice: fn(id, key, text, sandbox, _) {
+      accept_message(id, key, text, sandbox)
+    },
     conversations: nobody_owns(),
     record: fn(_) { Ok(Nil) },
   )

@@ -11,7 +11,7 @@ const own = 'your own'
 const api = useHub()
 const route = useRoute()
 const router = useRouter()
-const { settings, load: loadSettings } = useWiki()
+const { settings } = useWiki()
 const place = ref(String(route.query.team ?? '') || own)
 const words = ref('')
 const pages = ref<Listed>()
@@ -95,10 +95,6 @@ watch(
   // The menu may already have read the switches before the list opened.
   { immediate: true },
 )
-useWhenSignedIn(async () => {
-  const answer = await loadSettings()
-  if (!answer.ok) problem.value = problemText(answer)
-})
 </script>
 
 <template>

@@ -33,6 +33,7 @@ import memory/domain
 import memory/hindsight
 import memory/index_store/postgres as index_store
 import memory/list_records/handler as list_handler
+import memory/list_records/postgres as personal
 import memory/list_team_records/handler as list_team_handler
 import memory/ports
 import memory/postgres_engine as vector_engine
@@ -170,6 +171,9 @@ pub fn check_text(text: String) -> Result(Nil, Refusal) {
   |> result.map_error(ports.Refused)
   |> answered(fn(done) { done })
 }
+
+/// One direct personal record after a durable (revision, id) cursor.
+pub const next_personal = personal.next
 
 /// Every record of the person, oldest first. This is also their export.
 pub fn records(

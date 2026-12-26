@@ -37,6 +37,7 @@ import task_erasure
 import trigger_erasure
 import usage_requests
 import webhook_erasure
+import wiki_collection
 import wiki_erasure
 
 /// Conversations and records that one pass of retention takes. The next pass
@@ -110,12 +111,13 @@ fn content(
   part_tasks: List(String),
 ) -> Result(List(String), storage.Failure) {
   use erased <- result.try(session_erasure.erase(tx, ids))
+  use collected <- result.try(wiki_collection.conversations(tx, ids))
   let turns = list.map(erased, fn(turn) { turn.turn_id })
   // The judge of a goal pays under a name made of the turn that it judges.
   let judged = list.map(turns, fn(turn) { "judge-" <> turn })
   use requests <- result.try(usage_requests.of_turns(
     tx,
-    list.append(turns, judged),
+    list.append(collected, list.append(turns, judged)),
   ))
   use Nil <- result.try(model_erasure.erase(tx, requests))
   use Nil <- result.try(history.erase(tx, turns))
@@ -125,7 +127,7 @@ fn content(
   use Nil <- result.try(mcp_calls.erase(tx, turns))
   use Nil <- result.try(images.erase(tx, turns))
   use Nil <- result.try(files.erase(tx, ids))
-  use _ <- result.try(memory_erasure.erase(tx, memory_erasure.OfTurns(turns)))
+  use _ <- result.try(erase_memory(tx, memory_erasure.OfTurns(turns)))
   use Nil <- result.try(task_erasure.evidence(
     tx,
     session_ids: ids,
@@ -271,10 +273,7 @@ fn own_content(
   tx: pog.Connection,
   person_id: String,
 ) -> Result(Nil, storage.Failure) {
-  use _ <- result.try(memory_erasure.erase(
-    tx,
-    memory_erasure.OfAuthor(person_id),
-  ))
+  use _ <- result.try(erase_memory(tx, memory_erasure.OfAuthor(person_id)))
   use Nil <- result.try(task_erasure.board(tx, "person/" <> person_id))
   use Nil <- result.try(instructions.erase(tx, person: person_id))
   use Nil <- result.try(webhook_erasure.of_person(tx, person_id))
@@ -338,10 +337,27 @@ pub fn old_memories(
   days days: Int,
 ) -> Result(Int, Failure) {
   use tx <- storage.transaction(db, on_failure: NotStored)
-  stored(memory_erasure.erase(
-    tx,
-    memory_erasure.Unchanged(days:, limit: memory_limit),
-  ))
+  stored(erase_memory(tx, memory_erasure.Unchanged(days:, limit: memory_limit)))
+}
+
+fn erase_memory(
+  tx: pog.Connection,
+  which: memory_erasure.Which,
+) -> Result(Int, storage.Failure) {
+  use ids <- result.try(memory_erasure.erase(tx, which))
+  use Nil <- result.map(memory_evidence(tx, ids))
+  list.length(ids)
+}
+
+/// Retract the old revision, including pending work and paid replays.
+pub fn memory_evidence(
+  tx: pog.Connection,
+  ids: List(String),
+) -> Result(Nil, storage.Failure) {
+  use keys <- result.try(wiki_collection.memories(tx, ids))
+  use <- bool.guard(keys == [], Ok(Nil))
+  use requests <- result.try(usage_requests.of_turns(tx, keys))
+  model_erasure.erase(tx, requests)
 }
 
 /// For a restored database, before any hub runs: does again what was erased

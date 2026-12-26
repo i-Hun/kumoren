@@ -1,8 +1,10 @@
 //// What a person does in a conversation, the same with their own agent and with
 //// the agent of a team.
 
+import api_keys
 import gleam/http.{type Method, Delete, Get, Post, Put}
 import gleam/option.{None, Some}
+import gleam/result
 import hub/access
 import hub/approval_api
 import hub/context.{type Context}
@@ -70,7 +72,13 @@ fn send_message(
 ) -> Response {
   use name <- only(values)
   use session_id, sandbox_name <- opened(context, person, agent, name)
-  session_api.accept_message(request, context, session_id, sandbox_name)
+  // The key gateway gives every program conversation a reserved prefix.
+  // Do not give even a person's replies in that conversation authority.
+  let own = case agent, result.is_ok(api_keys.key_of_conversation(name)) {
+    Personal, False -> Some(#(person.id, name))
+    Personal, True | Team(_), _ -> None
+  }
+  session_api.accept_message(request, context, session_id, sandbox_name, own)
 }
 
 /// A file may come before the first message.

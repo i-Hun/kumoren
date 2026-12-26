@@ -291,6 +291,17 @@ describe('the pages', () => {
     expect(page.text()).not.toContain('For Ada')
   })
 
+  it('of a conversation mark the cited message after it loads', async () => {
+    hub({ 'GET /api/v1/sessions/one': [json(conversation(done('Hi'), done('Bye')))] })
+    const page = await mountSuspended(ConversationView, {
+      route: '/c/one#1',
+      props: { address: { team: null, name: 'one' } },
+    })
+    await vi.waitFor(() => expect(page.text()).toContain('Message 2'))
+    expect(page.get('article[aria-current="location"]').text()).toContain('Message 1')
+    page.unmount()
+  })
+
   it('of a conversation tell a correction from a queued message', async () => {
     const read = conversation(done('Hello'), null, null, null)
     read.messages[2]!.correction_read = true

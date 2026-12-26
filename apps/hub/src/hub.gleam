@@ -48,6 +48,7 @@ import hub/trigger_loop
 import hub/turn_events/watcher
 import hub/wake_loop
 import hub/webhook/post
+import hub/wiki_collector
 import jobs
 import metrics
 import mist
@@ -375,6 +376,7 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
           ),
         ))
         |> supervisor.add(maintenance.supervised(db, tasks))
+        |> supervisor.add(wiki_collector.supervised(context))
         |> action_log_export
         |> traces
         |> operator_port.listen(operator, probes, context, config)

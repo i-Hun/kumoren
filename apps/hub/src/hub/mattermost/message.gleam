@@ -61,7 +61,7 @@ fn submit(
     attachments.Refused(reason:) -> Ok(Refused(reason))
     attachments.Received(text:) -> {
       let choice =
-        message_intake.Choice(message_intake.Interactive(requested), None)
+        message_intake.Choice(message_intake.Interactive(requested), None, None)
       case
         context.accept_with_choice(
           session_id,

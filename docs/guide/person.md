@@ -18,7 +18,7 @@ Set tone, language and habits in **Your instructions** (`/app/instructions`, up 
 
 ## Wiki
 
-**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
+**Wiki** (`/app/wiki`) is off by default. When your administrator and you turn it on, a paid model collects dated quotes from new private messages and personal notes into project and person pages. Only you and your personal agent can read them. Follow a source, correct or remove a statement, or pause collection without hiding pages. The last run shows changes and tokens. Open a changed page by title while it still cites the source. Nothing goes to a team automatically.
 
 ## Approvals
 

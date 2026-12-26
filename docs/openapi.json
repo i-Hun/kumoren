@@ -1102,7 +1102,7 @@
         "summary": "Which wikis are on: of the installation, the own one and those of the teams. No page is there while the installation or its wiki is off.",
         "responses": {
           "200": {
-            "description": "The switches.",
+            "description": "The switches and the last automatic update of your personal wiki.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1110,6 +1110,7 @@
                   "required": [
                     "installation",
                     "personal",
+                    "collection",
                     "teams"
                   ],
                   "properties": {
@@ -1141,6 +1142,55 @@
                         },
                         "may_change": {
                           "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "collection": {
+                      "type": "object",
+                      "required": [
+                        "paused",
+                        "last_at",
+                        "changes",
+                        "tokens",
+                        "pages"
+                      ],
+                      "properties": {
+                        "paused": {
+                          "type": "boolean",
+                          "description": "Independent of the personal wiki switch. Updates run only when the installation and your wiki are on and updates are not paused."
+                        },
+                        "last_at": {
+                          "type": "string",
+                          "description": "UTC time of the last run, empty before the first run."
+                        },
+                        "changes": {
+                          "type": "integer",
+                          "description": "Changes made in the last run."
+                        },
+                        "tokens": {
+                          "type": "integer",
+                          "description": "Tokens used in the last run."
+                        },
+                        "pages": {
+                          "type": "array",
+                          "description": "Personal pages changed in the last run that you can still read and that still cite its evidence. Each page appears once, under its current title.",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "additionalProperties": false
@@ -1186,7 +1236,7 @@
         }
       },
       "put": {
-        "summary": "Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off.",
+        "summary": "Switch a wiki on or off: the installation for an administrator, a team for its lead, the own one for everyone. Pages stay while a wiki is off. For collection, enabled resumes automatic updates of your personal wiki and disabled pauses them without hiding pages.",
         "parameters": [
           {
             "$ref": "#/components/parameters/FormKey"
@@ -1209,6 +1259,7 @@
                     "enum": [
                       "installation",
                       "personal",
+                      "collection",
                       "team"
                     ]
                   },
@@ -1768,7 +1819,8 @@
                                   "type": "string"
                                 },
                                 "source": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "Automatic citations use YYYY-MM-DD conversation:<name>:<message sequence> or YYYY-MM-DD memory:<record id>."
                                 },
                                 "by_person": {
                                   "type": "boolean"

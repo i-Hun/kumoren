@@ -89,7 +89,7 @@ fn first_claims(
         process.spawn(fn() { process.send(inbox, write(subject, text)) })
         Nil
       })
-      wait_for_both(tx, 200)
+      wait_for_writers(tx, 2, 200)
       Error(Nil)
     })
   let assert Ok(first) = process.receive(inbox, within: 5000)
@@ -97,14 +97,14 @@ fn first_claims(
   #(first, second)
 }
 
-fn wait_for_both(tx: pog.Connection, tries: Int) -> Nil {
+fn wait_for_writers(tx: pog.Connection, count: Int, tries: Int) -> Nil {
   let assert Ok(found) = sql.waiting(tx)
-  case found.rows, tries {
-    [_, _, ..], _ -> Nil
-    _, 0 -> panic as "both writers must be waiting for the page id"
-    _, _ -> {
+  case list.length(found.rows) >= count, tries {
+    True, _ -> Nil
+    False, 0 -> panic as "writers must be waiting for the page"
+    False, _ -> {
       process.sleep(10)
-      wait_for_both(tx, tries - 1)
+      wait_for_writers(tx, count, tries - 1)
     }
   }
 }
@@ -262,8 +262,131 @@ pub fn an_erased_person_leaves_no_page_and_no_name_test() -> Nil {
   let assert Ok(id) = wiki.create(db, subject, statements, person:)
   let assert Ok(Nil) = erasure.person(db, person)
   assert titles(db, person, EverySection, "") == []
-  let assert Ok(Page(history: [current], ..)) =
+  assert wiki.save(db, id, [team], 1, "Ours", statements, "other")
+    == Error(wiki.Overtaken)
+  let assert Ok(Page(history: [current, original], ..)) =
     wiki.read(db, id, scopes: [team], sections: EverySection)
-  assert current.author == "erased"
+  assert original.author == "erased"
   assert list.map(current.statements, fn(one) { one.text }) == ["kept"]
+  assert current.statements == original.statements
+}
+
+pub fn erasure_sees_the_copy_made_by_an_uncommitted_save_test() -> Nil {
+  use db, person <- with_pool(2)
+  let subject = project(person, "", "Release")
+  let scope = subject.scope
+  let source = "2026-05-14 conversation:weekly:1"
+  let quotes = [#("Friday", source)]
+  let assert Ok(id) = wiki.record(db, subject, quotes)
+  let inbox = process.new_subject()
+  let assert Ok(Nil) =
+    pog.transaction(db, fn(tx) {
+      assert wiki.save(tx, id, [scope], 1, "Renamed", quotes, person) == Ok(Nil)
+      process.spawn(fn() {
+        let gone =
+          pog.transaction(db, fn(other) {
+            erasure.personal_sources(other, scope, [source])
+          })
+        process.send(inbox, gone)
+      })
+      wait_for_writers(tx, 1, 200)
+      Ok(Nil)
+    })
+  let assert Ok(Ok(Nil)) = process.receive(inbox, within: 5000)
+  let found = only_page(db, scope)
+  assert found.head.title == "Renamed"
+  assert list.all(found.history, fn(version) { version.statements == [] })
+}
+
+fn only_page(db: pog.Connection, scope: String) -> page.Page {
+  let scopes = [scope]
+  let assert Ok([head]) =
+    wiki.pages(db, scopes:, sections: EverySection, query: "", limit: 2)
+  let assert Ok(found) = wiki.read(db, head.id, scopes:, sections: EverySection)
+  found
+}
+
+pub fn erasing_newer_evidence_undoes_marks_in_every_version_test() -> Nil {
+  use db, person <- database
+  let subject = project(person, "", "Release")
+  let scope = subject.scope
+  let old = "2026-05-11 memory:42"
+  let new = "2026-05-14 conversation:weekly:1"
+  let assert Ok(Nil) =
+    pog.transaction(db, fn(tx) {
+      assert wiki.collect(tx, subject, "Monday", old, "date") == Ok(True)
+      assert wiki.collect(tx, subject, "Friday", new, "date") == Ok(True)
+      assert wiki.collect(tx, subject, "Friday", new, "date") == Ok(False)
+      assert wiki.collect(tx, subject, "Paris", new, "place") == Ok(True)
+      let assert Page(head:, history: [current, ..]) = only_page(tx, scope)
+      let changed = [
+        #("[Superseded 2026-05-14] Monday", old),
+        #("Friday", new),
+        #("Rome", new),
+      ]
+      let save = fn(seen) {
+        wiki.save(tx, head.id, [scope], seen, "Release", changed, person)
+      }
+      assert save(current.number) == Ok(Nil)
+      assert wiki.collect(tx, subject, "Paris", new, "place") == Ok(False)
+      assert erasure.personal_sources(tx, scope, [new]) == Ok(Nil)
+      assert save(current.number + 1) == Error(wiki.Overtaken)
+      let assert Page(history: [latest, ..] as history, ..) =
+        only_page(tx, scope)
+      assert latest.statements
+        == [
+          page.Statement("Monday", old, False),
+          page.Statement("Rome", "person:" <> person, True),
+        ]
+      assert list.all(history, fn(version) {
+        list.all(version.statements, fn(one) {
+          one.source != new && !string.contains(one.text, "Superseded")
+        })
+      })
+      Ok(Nil)
+    })
+  Nil
+}
+
+pub fn erasing_the_only_evidence_hides_the_page_and_fences_old_edits_test() -> Nil {
+  use db, person <- database
+  let subject = project(person, "", "Release")
+  let scope = subject.scope
+  let other = project(person <> "-other", "", "Release")
+  let source = "2026-06-01 conversation:weekly:1"
+  let assert Ok(Nil) =
+    pog.transaction(db, fn(tx) {
+      assert wiki.collect(tx, subject, "Mine", source, "") == Ok(True)
+      assert wiki.collect(tx, other, "Other", source, "") == Ok(True)
+      let head = only_page(tx, scope).head
+      assert erasure.personal_sources(tx, scope, [source]) == Ok(Nil)
+      assert titles(tx, person, EverySection, "") == []
+      assert wiki.read(tx, head.id, [scope], EverySection)
+        == Error(wiki.NotFound)
+      assert titles(tx, person <> "-other", EverySection, "Other")
+        == ["Release"]
+      assert wiki.collect(tx, subject, "New", "2026-06-02 memory:2", "")
+        == Ok(True)
+      assert wiki.save(
+          tx,
+          head.id,
+          [scope],
+          head.version,
+          "Release",
+          [
+            #("Mine", source),
+          ],
+          person,
+        )
+        == Error(wiki.Overtaken)
+      let assert Page(history: [current], ..) = only_page(tx, scope)
+      assert current.statements
+        == [
+          page.Statement("New", "2026-06-02 memory:2", False),
+        ]
+      assert wiki.delete(tx, head.id, [scope]) == Ok(Nil)
+      assert wiki.collect(tx, subject, "New", source, "") == Ok(False)
+      Ok(Nil)
+    })
+  Nil
 }

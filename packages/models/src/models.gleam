@@ -471,6 +471,8 @@ pub fn retry_policy(
 /// The real clock and the real sleep. Tests pass a fake timer to `complete`.
 pub const timer = timer_adapter.timer
 
+pub const map_output = ports.map_output
+
 /// A provider behind an OpenAI-compatible URL, the only one in production
 /// (ADR-0042). Its output is `{"content":"…","reasoning":"…",
 /// "tool_calls":[{"id":"…","name":"…","arguments":"…"}],"cut":false}`. `cut`

@@ -83,9 +83,10 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Agent suggests a skill after work | no | partial | yes |  |
 | Memory the agent reads and writes, with search | yes | partial | yes |  |
 | Memory screen | yes | partial | yes |  |
+| Self-updating personal wiki | — | — | yes | #497 |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
+- Agent sharing is team-only. By default, cards finish without review. The goal judge sees only result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
 
 ## Sandbox, machines, keys
 
@@ -160,7 +161,7 @@ Change a line here by a decision of the owner, then open an issue.
 - Passwords, social sign-in and SAML: the company provider signs people in.
 - Cloud sandbox providers and machine pools, Windows hosts: two drivers and a connected machine (#290) cover the need.
 - Other consumer messengers: the matrix lists the chat channels.
-- Client-side custom tools and a TypeScript SDK: an application offers tools as an MCP server and uses the OpenAPI file.
+- Client-side tools and TypeScript SDK: apps expose tools via MCP and use OpenAPI.
 - Browser and computer use: outside both products' default set.
 - Product theming and an in-app assistant that clicks the interface.
 - Backlog #75 offline install, #76 heavy compute, #77 knowledge layer, #78 experiment log, #131 conversation branches, #132 advisor model: neither product has them as a feature that Kumonren lacks, so the goal does not need them.

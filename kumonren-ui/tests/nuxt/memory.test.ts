@@ -89,6 +89,16 @@ describe('the memory page', () => {
     expect(page.find('a[download="memory.json"]').attributes('href')).toBe('/api/v1/memories')
   })
 
+  it('marks the cited record even when it is not the newest', async () => {
+    await hub()
+    const page = await mountSuspended(MemoryPage, { route: '/memory#memory-m1' })
+    await vi.waitFor(() => expect(page.text()).toContain('Ann likes tea.'))
+    const cited = page.get('li[aria-current="location"]')
+    expect(cited.attributes('id')).toBe('memory-m1')
+    expect(cited.text()).toContain('Ann likes tea.')
+    page.unmount()
+  })
+
   it('adds, corrects, deletes and shares an own record', async () => {
     const { changes } = await hub()
     const page = await open()

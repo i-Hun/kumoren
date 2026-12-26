@@ -65,3 +65,47 @@ order by created_at, record_id;
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
+
+/// A row you get from running the `next_personal` query
+/// defined in `./src/memory/list_records/sql/next_personal.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type NextPersonalRow {
+  NextPersonalRow(record_id: String, text: String, revision: String)
+}
+
+/// Only direct personal records, never agent/tool output or imported files.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn next_personal(
+  db: pog.Connection,
+  person: String,
+  arg_2: String,
+  arg_3: String,
+) -> Result(pog.Returned(NextPersonalRow), pog.QueryError) {
+  let decoder = {
+    use record_id <- decode.field(0, decode.string)
+    use text <- decode.field(1, decode.string)
+    use revision <- decode.field(2, decode.string)
+    decode.success(NextPersonalRow(record_id:, text:, revision:))
+  }
+
+  "-- Only direct personal records, never agent/tool output or imported files.
+select record_id, text,
+       to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') as revision
+from memory.record
+where person = $1 and turn_id is null and record_id !~ '^[0-9a-f]{32}$'
+  and (updated_at, record_id) > (coalesce(nullif($2::text, '')::timestamp at time zone 'UTC', '-infinity'::timestamptz), $3::text)
+order by updated_at, record_id limit 1 for share;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(person))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}

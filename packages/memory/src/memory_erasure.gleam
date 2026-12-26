@@ -19,8 +19,41 @@ pub type Which {
   Unchanged(days: Int, limit: Int)
 }
 
-/// Returns how many records went.
-pub fn erase(tx: pog.Connection, which: Which) -> Result(Int, storage.Failure) {
+/// A correction or erasure must not race the publication of an older revision.
+pub fn current(
+  tx: pog.Connection,
+  person: String,
+  id: String,
+  revision: String,
+) -> Result(Bool, storage.Failure) {
+  use found <- result.map(
+    sql.current_revision(tx, person, id, revision)
+    |> result.map_error(storage.failure),
+  )
+  found.count == 1
+}
+
+/// A repeated correction must not retract evidence of the unchanged record.
+pub fn changes(
+  tx: pog.Connection,
+  person: String,
+  id: String,
+  text: String,
+) -> Result(Bool, storage.Failure) {
+  use found <- result.map(
+    records.lock_own(tx, id, person) |> result.map_error(storage.failure),
+  )
+  case found.rows {
+    [row, ..] -> row.text != text
+    [] -> False
+  }
+}
+
+/// Returns the ids so that dependent evidence goes in the same transaction.
+pub fn erase(
+  tx: pog.Connection,
+  which: Which,
+) -> Result(List(String), storage.Failure) {
   use ids <- result.try(chosen(tx, which) |> result.map_error(storage.failure))
   use erased <- result.try(
     sql.erase_records(tx, ids) |> result.map_error(storage.failure),
@@ -31,7 +64,7 @@ pub fn erase(tx: pog.Connection, which: Which) -> Result(Int, storage.Failure) {
       |> result.map_error(storage.failure)
     }),
   )
-  erased.count
+  list.map(erased.rows, fn(row) { row.record_id })
 }
 
 fn chosen(

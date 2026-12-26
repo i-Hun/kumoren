@@ -1,6 +1,7 @@
-//// What a deletion takes from the wiki (ADR-0103). Both run in the transaction
+//// What a deletion takes from the wiki (ADR-0103). All run in the transaction
 //// of the caller.
 
+import gleam/bool
 import gleam/list
 import gleam/result
 import pog
@@ -24,10 +25,40 @@ pub fn sources(
   tx: pog.Connection,
   sources: List(String),
 ) -> Result(Nil, storage.Failure) {
-  use gone <- result.try(run(sql.erase_sources(tx, sources)))
-  let pages = list.map(gone.rows, fn(row) { row.page_id })
-  use _ <- result.map(run(sql.drop_empty(tx, pages)))
-  Nil
+  erase(tx, "", sources, "")
+}
+
+/// Conversation names are local to the owner. A person's corrections survive
+/// without the vanished citation, unlike statements copied from the source.
+pub fn personal_sources(
+  tx: pog.Connection,
+  scope: String,
+  sources: List(String),
+) -> Result(Nil, storage.Failure) {
+  case scope {
+    "personal/" <> person_id if person_id != "" ->
+      erase(tx, scope, sources, "person:" <> person_id)
+    _ -> Error(storage.Defect("not a personal wiki scope"))
+  }
+}
+
+fn erase(
+  tx: pog.Connection,
+  scope: String,
+  sources: List(String),
+  corrected_by: String,
+) -> Result(Nil, storage.Failure) {
+  use <- bool.guard(sources == [], Ok(Nil))
+  use locked <- result.try(run(sql.lock_sources(tx, scope, sources)))
+  use <- bool.guard(locked.rows == [], Ok(Nil))
+  let pages = list.map(locked.rows, fn(row) { row.id })
+  use changed <- result.try(
+    run(sql.erase_sources(tx, pages, sources, corrected_by)),
+  )
+  use _ <- result.try(run(sql.drop_empty(tx, pages)))
+  use <- bool.guard(changed.rows == [], Ok(Nil))
+  let heads = list.map(changed.rows, fn(row) { row.page_id })
+  run(sql.advance_heads(tx, heads)) |> result.replace(Nil)
 }
 
 fn run(done: Result(a, pog.QueryError)) -> Result(a, storage.Failure) {

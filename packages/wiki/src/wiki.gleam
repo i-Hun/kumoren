@@ -73,7 +73,8 @@ pub fn create(
   statements: List(#(String, String)),
   person person: String,
 ) -> Result(String, Refusal) {
-  use #(subject, statements) <- result.try(checked(subject, statements))
+  use subject <- result.try(checked_subject(subject))
+  use statements <- result.try(statements_of(statements))
   writing.create(db, claim(subject), statements, person)
   |> written
 }
@@ -111,9 +112,35 @@ pub fn record(
   subject: Subject,
   statements: List(#(String, String)),
 ) -> Result(String, Refusal) {
-  use #(subject, statements) <- result.try(checked(subject, statements))
+  use subject <- result.try(checked_subject(subject))
+  use statements <- result.try(statements_of(statements))
   writing.record(db, claim(subject), statements)
   |> written
+}
+
+/// Append an excerpt already checked against its dated personal source. The
+/// caller holds the evidence lock until this transaction commits. A replay,
+/// withdrawal, deleted page or full page is not a change.
+pub fn collect(
+  tx: pog.Connection,
+  subject: Subject,
+  text: String,
+  source: String,
+  topic: String,
+) -> Result(Bool, Refusal) {
+  use <- bool.guard(
+    !string.starts_with(subject.scope, "personal/"),
+    Error(Invalid("scope")),
+  )
+  use subject <- result.try(checked_subject(subject))
+  let text = string.trim(text)
+  // Leave room for "[Superseded YYYY-MM-DD] " in a later manual save.
+  use <- bool.guard(
+    text == "" || !within(text, 1976) || source == "" || !within(source, 500),
+    Error(Invalid("statements")),
+  )
+  let topic = string.trim(topic) |> string.lowercase
+  writing.collect(tx, claim(subject), text, source, topic) |> written
 }
 
 /// Which of these scopes have the wiki on.
@@ -146,17 +173,13 @@ fn written(done: Result(a, writing.Stopped)) -> Result(a, Refusal) {
   })
 }
 
-fn checked(
-  subject: Subject,
-  statements: List(#(String, String)),
-) -> Result(#(Subject, List(#(String, String))), Refusal) {
+fn checked_subject(subject: Subject) -> Result(Subject, Refusal) {
   use title <- result.try(title_of(subject.title))
   let team = string.starts_with(subject.scope, "team/")
   use <- bool.guard(team && subject.kind == page.Person, Error(Invalid("kind")))
   use <- bool.guard(team && subject.agent != "", Error(Invalid("agent")))
   use <- bool.guard(!within(subject.agent, 200), Error(Invalid("agent")))
-  use statements <- result.map(statements_of(statements))
-  #(Subject(..subject, title:), statements)
+  Ok(Subject(..subject, title:))
 }
 
 fn title_of(title: String) -> Result(String, Refusal) {
