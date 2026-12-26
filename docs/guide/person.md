@@ -72,7 +72,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Schedules and events
 
-**Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits. A result can also go to your chat, always or only when there is something to report. The page shows the past starts and whether each reached the chat, pauses and removes. For events it shows the address and the secret for the program once. Your own agent can also schedule when you ask it.
+**Schedules and events** (`/app/schedules`) starts an agent without you: once, again and again by a cron expression in a time zone, or when another program sends an event. Each start is a message from you, with your rights and limits; its result can go to your chat. The page shows the past starts, pauses and removes. For events it shows the program's address and secret once. Your agent can also schedule, if asked.
 
 **A review of every pull request.** Connect your account of the forge in **Your accounts**, allow **Work while you are away**, and make a trigger on an event that says what to review and to answer in the pull request. Under **Only when this field** name the field and the values that should start it:
 
