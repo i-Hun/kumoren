@@ -51,31 +51,28 @@ pub fn require(
   }
 }
 
-/// Only the hub can choose the spare. A disabled or removed route must
-/// not turn a replay of an already sent spare into a new primary request.
+/// Only a configured spare needs a reservation lookup before replay.
 pub fn spare(
   context: Context,
   id: String,
 ) -> Result(Option(models.Spare), models.Refusal) {
-  use reserved <- result.try(
-    usage.has_reservation(context.db, models.spare_id(id))
-    |> result.replace_error(models.MeterUnavailable),
-  )
   case model_setting.spare_for(context.additional_models, context.model) {
-    None if reserved -> Error(models.AlreadyRequested)
     None -> Ok(None)
-    Some(model) ->
-      Ok(
-        Some(models.spare(
-          model.route,
-          model.provider,
-          model.retry,
-          model.input_tokens,
-          model.turn_limit_micro,
-          model.turn_request_limit,
-          reserved,
-        )),
+    Some(model) -> {
+      use reserved <- result.map(
+        usage.has_reservation(context.db, models.spare_id(id))
+        |> result.replace_error(models.MeterUnavailable),
       )
+      Some(models.spare(
+        model.route,
+        model.provider,
+        model.retry,
+        model.input_tokens,
+        model.turn_limit_micro,
+        model.turn_request_limit,
+        reserved,
+      ))
+    }
   }
 }
 

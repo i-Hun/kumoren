@@ -4,6 +4,7 @@
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import models/complete/series
 import models/ports
 import pog
 import storage
@@ -87,7 +88,18 @@ pub fn guarded_meter(
       outcome
     },
     settle: fn(id, measured) { settle(store, id, measured) },
-    sent_age_ms: fn(id) { sent_age_ms(store, id) },
+    sent_age_ms: fn(id) {
+      // Only an already sent request reaches this check. Even if the spare
+      // was removed, its reservation rules out abandoning the primary.
+      use reserved <- result.try(
+        usage.has_reservation(db, series.spare_id(id))
+        |> result.replace_error(ports.MeterUnavailable),
+      )
+      case reserved {
+        True -> Error(ports.AlreadyRequested)
+        False -> sent_age_ms(store, id)
+      }
+    },
   )
 }
 
