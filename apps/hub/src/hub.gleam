@@ -31,7 +31,7 @@ import hub/memory_setting
 import hub/objects_setting
 import hub/operator
 import hub/operator_port
-import hub/public_api
+import hub/public_stream
 import hub/replay
 import hub/replay/divergence
 import hub/replay/run
@@ -293,7 +293,7 @@ fn start(config: Config) -> Result(Nil, StartFailure) {
       let wisp =
         wisp_mist.handler(router.handle(_, context), cookie_key(config))
       let http =
-        public_api.mist_handler(wisp, context)
+        public_stream.mist_handler(wisp, context)
         |> mist.new
         |> mist.bind(config.bind)
         |> mist.port(config.port)
