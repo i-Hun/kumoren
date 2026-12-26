@@ -287,3 +287,65 @@ pub fn a_request_without_an_action_is_refused_test() -> Nil {
   assert ask(context, turn, [#("action", "write")])
     == #(422, "{\"error\":\"invalid_body\"}")
 }
+
+fn suggest(
+  context: Context,
+  turn: Turn,
+  name: String,
+  description: String,
+  instructions: String,
+) -> #(Int, String) {
+  ask(context, turn, [
+    #("action", "suggest"),
+    #("name", name),
+    #("description", description),
+    #("instructions", instructions),
+  ])
+}
+
+fn absent(db: pog.Connection, scope: String, name: String) -> Bool {
+  skill_hub.inspect(
+    skill_hub.postgres(db),
+    scopes: [scope],
+    scope:,
+    name:,
+    version: 1,
+  )
+  == Error(skill_hub.Refused(registry.NotFound))
+}
+
+pub fn a_suggestion_saves_nothing_test() -> Nil {
+  use db <- support.with_database
+  let context = support.with_sandboxes(support.hub(db, None))
+  support.drain(context)
+  use admin <- company_people.with_administrator(db)
+  let person = company_people.someone(db, "Member")
+  let team = company_people.team_of(db, admin, person.id)
+  let name = support.fresh("s")
+  let turn = team_turn(context, person, team)
+  assert suggest(context, turn, name, "When: \"asked\"", "Do it.")
+    == #(
+      200,
+      "{\"content\":\"Shown to your person. Nothing is saved unless they keep it.\"}",
+    )
+  assert absent(db, "personal/" <> person.id, name)
+  assert absent(db, "team/" <> team, name)
+}
+
+pub fn a_suggestion_that_would_fail_the_check_is_refused_test() -> Nil {
+  use db <- support.with_database
+  let context = support.hub(db, None)
+  let turn = own_turn(context, company_people.someone(db, "Reader"))
+  let refused = fn(name, description, instructions, reason) {
+    let #(status, body) =
+      suggest(context, turn, name, description, instructions)
+    assert status == 422
+    assert string.contains(body, reason)
+  }
+  refused("Bad Name", "Reads.", "Do it.", "field_invalid name")
+  refused("fine", "", "Do it.", "field_invalid description")
+  refused("fine", string.repeat("x", 1025), "Do it.", "description")
+  refused("fine\nlicense: x", "Reads.", "Do it.", "other_name")
+  refused("fine", "Reads.", " ", "instructions")
+  refused("fine", "Reads.", string.repeat("x", 20_001), "instructions")
+}
