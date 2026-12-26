@@ -30,10 +30,6 @@ Some tools work in your name, for example in GitLab. **Your accounts** (`/app/co
 
 Attach files with the paper clip and ask about them. The agent gives its results back as files under its answer. A file may have 10 MB, a message 10 files, and all your files together 1 GB. Attaching works only where your agent has a sandbox.
 
-## Browser
-
-With the standard sandbox, ask the agent to test a form or take a screenshot in [headless Chromium](browser.md). It uses a fresh profile, not your browser or sign-ins. It can reach a site it runs locally and only the outside hosts allowed for that sandbox.
-
 ## Skills
 
 A skill is written instructions, with tables or templates, that agents follow for a kind of work.
