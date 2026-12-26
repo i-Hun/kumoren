@@ -5,6 +5,7 @@ import gleam/bit_array
 import gleam/crypto
 import gleam/list
 import gleam/string
+import shellout
 import simplifile as fs
 
 pub fn project(check: fn(String) -> Nil) -> Nil {
@@ -30,6 +31,54 @@ fn sibling(root: String, prefix: String) -> String {
   let assert [name] =
     list.filter(names, string.starts_with(_, "work" <> prefix))
   string.drop_start(name, 4 + string.length(prefix))
+}
+
+// Gleam strings cannot name a file containing a raw 0xff byte.
+fn raw_name(directory: String) -> Nil {
+  let assert Ok(_) =
+    shellout.command(
+      run: "/bin/sh",
+      with: ["-c", "printf important > \"$(printf 'bad\\377')\""],
+      in: directory,
+      opt: [],
+    )
+  Nil
+}
+
+pub fn snapshot_never_silently_omits_a_raw_name_test() -> Nil {
+  use root <- project
+  let assert Ok(_) = fs.create_directory(root <> "/src")
+  raw_name(root <> "/src")
+  let result = invoke(["snapshot", root])
+  let assert Ok(siblings) = fs.read_directory(string.drop_end(root, 5))
+  assert #(result, siblings) == #(exit.Refused, ["work"])
+}
+
+pub fn a_raw_live_name_stops_rollback_before_moving_additions_test() -> Nil {
+  use root <- project
+  assert invoke(["snapshot", root]) == exit.Success
+  let id = sibling(root, ".kumonren-")
+  let assert Ok(_) = fs.create_directory(root <> "/new")
+  raw_name(root <> "/new")
+  let assert Ok(_) = fs.write(root <> "/addition", "keep")
+  let result = invoke(["rollback", root, id])
+  assert #(
+      result,
+      fs.read(root <> "/addition"),
+      fs.is_directory(root <> "/new"),
+    )
+    == #(exit.Refused, Ok("keep"), Ok(True))
+}
+
+pub fn a_raw_name_in_a_saved_subdirectory_invalidates_rollback_test() -> Nil {
+  use root <- project
+  let assert Ok(_) = fs.create_directory(root <> "/src")
+  assert invoke(["snapshot", root]) == exit.Success
+  let id = sibling(root, ".kumonren-")
+  raw_name(root <> ".kumonren-" <> id <> "/src")
+  let assert Ok(_) = fs.write(root <> "/addition", "keep")
+  let result = invoke(["rollback", root, id])
+  assert #(result, fs.read(root <> "/addition")) == #(exit.Refused, Ok("keep"))
 }
 
 pub fn restores_the_tree_and_keeps_what_it_replaced_test() -> Nil {

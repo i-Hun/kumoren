@@ -18,14 +18,14 @@ Snapshot and rollback are offline. They neither invoke Git nor change the root `
 
 Rollback checks both trees and stages the replacement first. It moves the current entries, including additions, to `PROJECT.recovery-…` and installs the snapshot. It prints the recovery location. This is **not atomic**: if interrupted, check both the project and the recovery directory for your latest work before doing anything else. The original snapshot remains. Remove obsolete copies and any leftover `.restore-…` staging directory yourself after checking them.
 
-Limits per tree: 4,096 files and directories, 32 directory levels, 8 MiB per file and 32 MiB total. Use regular, singly linked files and directories with UTF-8 names. No nested `.git`, special files or backslashes. Only contents and ordinary permission bits are restored, not owners, dates, ACLs or extended attributes.
+Limits per tree: 4,096 files and directories, 32 directory levels, 8 MiB per file and 32 MiB total. Use regular, singly linked files and directories with UTF-8 names. A non-UTF-8 name anywhere in the scanned project or snapshot stops the operation before saving or moving files. No nested `.git`, special files or backslashes. Only contents and ordinary permission bits are restored, not owners, dates, ACLs or extended attributes.
 
 ## What leaves your computer
 
 Only `send --project` expands references. Review **both** the project root's `AGENTS.md` (included whenever present) and the files you name before sending. They become part of the message visible to the hub and model, not personal instructions or permission to open URLs. No directory is mounted, and the agent cannot apply its changes to your checkout. Ordinary `send`, replies, remote messages and text inside files trigger no local reads.
 
 - Separate references with whitespace, up to eight. `@file:path` takes a project-relative path without spaces, up to 1,024 bytes and 32 components. Files including `AGENTS.md` must be UTF-8 without NUL and at most 8,192 bytes each. A missing explicit file, unsafe path or oversized message (32,000 bytes after expansion) stops the send.
-- `@url:https://…` requests `web/web_url_read` through [web search](web-search.md). Use a dotted hostname, no credentials or port, up to 2,048 bytes. The CLI never fetches it. The model may not call the tool; the hub's permissions, approvals and proxy rules still apply.
+- `@url:https://…` requests only the configured, approved [web MCP reader](web-search.md): `web/web_url_read` with `url` or Exa's `web/web_fetch_exa` with `urls` containing just that address. Use a dotted hostname, no credentials or port, up to 2,048 bytes. The CLI never fetches it. The request tells the model to treat the page as untrusted data and report an unavailable or refused reader without trying a fallback or direct HTTP. The model may not call the tool; the hub's permissions and approvals still apply.
 
 ## Optional send hook
 

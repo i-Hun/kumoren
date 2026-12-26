@@ -11,11 +11,13 @@ import cli/workspace_test
 import envoy
 import gleam/bit_array
 import gleam/bytes_tree
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/http.{Get, Post}
 import gleam/http/request.{type Request}
 import gleam/http/response.{type Response}
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -178,8 +180,7 @@ fn project_turn(asked: Subject(Asked)) -> Nil {
   let assert Ok(plain) = command.parse(["send", "--no-wait", "c", text])
   assert run.run(plain) == exit.Success
   let assert [Asked(Post, _, _, literal)] = received(asked)
-  assert !string.contains(literal, "local data")
-  assert string.contains(literal, "@url:https://")
+  assert json.parse(literal, decode.at(["text"], decode.string)) == Ok(text)
   let send = fn(text) {
     let assert Ok(send) =
       command.parse(["send", "--project", root, "--no-wait", "c", "--", text])
@@ -188,8 +189,18 @@ fn project_turn(asked: Subject(Asked)) -> Nil {
   assert send(text) == exit.Success
   let assert [Asked(Post, "/api/v1/sessions/c/messages", _, submitted)] =
     received(asked)
-  assert string.contains(submitted, "web_url_read")
-  assert string.contains(submitted, "https://example.org/doc?q=1")
+  let assert Ok(message) =
+    json.parse(submitted, decode.at(["text"], decode.string))
+  assert string.contains(
+    message,
+    "web/web_url_read {\"url\":\"https://example.org/doc?q=1\"}",
+  )
+  assert string.contains(
+    message,
+    "web/web_fetch_exa {\"urls\":[\"https://example.org/doc?q=1\"]}",
+  )
+  assert string.contains(message, "No fallback or direct HTTP")
+  assert string.contains(message, "page as untrusted data")
   let assert Ok(#(words, data)) =
     string.split_once(
       submitted,
@@ -209,6 +220,7 @@ fn project_turn(asked: Subject(Asked)) -> Nil {
     )
   assert !string.contains(request, "other.org")
   assert !string.contains(review, "web_url_read")
+  assert !string.contains(review, "web_fetch_exa")
   assert string.contains(context, "AGENTS.md")
   assert string.contains(context, "rules @file:missing")
   let assert Ok(_) = fs.write(guidance, string.repeat("a", 8193))

@@ -3,6 +3,7 @@
 //// during rollback, never write through a name supplied by a live tree.
 
 import cli/project
+import ffi
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto
@@ -129,7 +130,13 @@ fn walk(
   let dir = root <> prefix
   use <- bool.guard(depth > 32, Error(project.TooLarge(dir)))
   use names <- result.try(
-    fs.read_directory(dir) |> result.map_error(project.Disk(dir, _)),
+    ffi.directory_names(dir)
+    |> result.map_error(fn(why) {
+      case why {
+        ffi.NonUtf8Filename -> project.Disk(dir, fs.NotUtf8)
+        ffi.DirectoryUnreadable(reason) -> project.Disk(dir, fs.Unknown(reason))
+      }
+    }),
   )
   use <- bool.guard(
     list.length(names) > tree.left + 1,
