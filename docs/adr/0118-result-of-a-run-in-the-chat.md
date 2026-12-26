@@ -1,4 +1,4 @@
-# ADR-0112: The result of a run goes to the chat
+# ADR-0118: The result of a run goes to the chat
 
 Status: proposed 2026-12-26 with its code. Builds on [ADR-0094](0094-work-that-starts-at-a-time.md) and [ADR-0055](0055-mattermost-direct-messages.md).
 
