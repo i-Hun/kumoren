@@ -18,7 +18,7 @@ Set tone, language and habits in **Your instructions** (`/app/instructions`, up 
 
 ## Wiki
 
-**Wiki** (`/app/wiki`, off by default) holds sourced pages about projects and people. Your agent reads them. Personal pages are private; team pages are for members only.
+**Wiki** (`/app/wiki`): sourced pages on projects and people. Yours are yours alone; a team's are for its members. Your agent reads them. It is off until switched on.
 
 ## Approvals
 
@@ -55,18 +55,18 @@ An agent’s text defines one job, its tools and skills. Your permissions still 
 
 ## Memory
 
-If your operator enabled memory, ask your personal agent to remember details across conversations. Team agents only read memory. After tools introduce outside text, you must confirm before the agent remembers anything.
+Ask your personal agent to remember something, and it can find it in later conversations. The agent of a team only reads memory. After a tool has brought outside text into the conversation, you are asked before it remembers. This works only where your operator has set up memory.
 
 **Memory** shows everything that is kept about you, and where each record is from: you wrote it, your agent wrote it, or somebody shared it. There you search, add, correct and delete your records. **Share** copies one into a team, whose members then see it. Who shared a copy, and whoever leads the team, may correct or delete it. **Export** saves the list as a file. Search works only where your operator has set up memory.
 
 ## Team board
 
-Each team has a board. Leads and administrators add members under **Teams**.
+A team lead or administrator adds people to a team under **Teams**. Each team has a board.
 
-1. **New task:** enter a title and instructions. Assign a member or the agent.
-2. Choose the agent’s mode: **Classic** takes one turn; **Goal** runs until a check passes. Specify the criterion and optionally a command, cycle limit, budget and deadline ([ADR-0076](../adr/0076-classic-and-goal-cards.md)).
-3. **Waits for** blocks a task until its dependencies finish.
-4. **Start** now or **Schedule** for later.
+1. **New task:** a title, what to do, and who does it: a member or the agent.
+2. For the agent choose the mode. **Classic** is one turn. **Goal** works until a check passes: you give the criterion and, if you like, a command, a cycle limit, a budget and a deadline ([ADR-0076](../adr/0076-classic-and-goal-cards.md)).
+3. **Waits for** holds a task back until others are done.
+4. **Start** it, or **Schedule** it for later.
 
 A task in review waits for a person: **Accept** it, or **Send back** with what to change. Where agents ask nothing, a task of an agent ends without review.
 
