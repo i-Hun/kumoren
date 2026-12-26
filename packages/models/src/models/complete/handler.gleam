@@ -5,7 +5,6 @@
 //// the charge, never the call. An unsettled send too old to be in flight with
 //// no saved answer was abandoned: the next id takes its place (ADR-0047).
 
-import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
@@ -13,34 +12,15 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import models/complete/billing
 import models/complete/retry
-import models/complete/series
+import models/complete/series.{type Command, Command}
 import models/domain
 import models/input
 import models/ports
 
-/// One request of a turn. A repeat has to bring the same `request_id` and
-/// `input`.
-pub type Command {
-  Command(
-    request_id: String,
-    turn_id: String,
-    account: String,
-    period: String,
-    route: String,
-    input: String,
-    /// Gives an image of the turn of this request by its name.
-    image: fn(String) -> Result(ports.Image, ports.ImageError),
-    turn_limit_micro: Int,
-    turn_request_limit: Int,
-    /// Gets the request id of an attempt and the next part of its text. The
-    /// parts of two attempts never belong to one text. A replay shows nothing.
-    show: Option(fn(String, String) -> Result(Nil, ports.NotShown)),
-  )
-}
-
 /// A paid answer. `save_failure` says that it could not be kept for a replay.
 pub type Completion {
   Completion(
+    route: String,
     model: String,
     output: String,
     billing: billing.Billing,
@@ -90,6 +70,7 @@ type Job {
     meter: ports.Meter,
     answers: ports.Answers,
     provider: ports.Provider,
+    is_spare: Bool,
     policy: retry.Policy,
     timer: ports.Timer,
     route: domain.Route,
@@ -127,6 +108,7 @@ pub fn handle(
       meter:,
       answers:,
       provider:,
+      is_spare: False,
       policy:,
       timer:,
       route: allowed_route,
@@ -146,22 +128,61 @@ pub fn handle(
   )
   case found {
     Some(saved) -> replay(job, command.request_id, saved, [])
-    None -> {
-      // Only here: an answer that is paid and saved needs no images.
-      use <- bool.guard(
-        when: names != [] && domain.image_tokens(allowed_route) == 0,
-        return: Error(ImagesNotAllowed),
-      )
-      use images <- result.try(
-        list.try_map(names, fn(name) {
-          command.image(name) |> result.map(fn(image) { #(name, image) })
-        })
-        |> result.map_error(image_refusal),
-      )
-      let job = Job(..job, images: dict.from_list(images))
-      attempt(job, number: 1, sends: 1, started_ms: None, retries: [])
-    }
+    None ->
+      case command.spare {
+        Some(spare) -> with_spare(job, spare, names)
+        None -> start(job, names)
+      }
   }
+}
+
+fn start(job: Job, names: List(String)) -> Result(Completion, Refusal) {
+  let Job(command:, route: allowed_route, ..) = job
+  // Only here: an answer that is paid and saved needs no images.
+  use <- bool.guard(
+    when: names != [] && domain.image_tokens(allowed_route) == 0,
+    return: Error(ImagesNotAllowed),
+  )
+  use images <- result.try(
+    list.try_map(names, fn(name) {
+      command.image(name) |> result.map(fn(image) { #(name, image) })
+    })
+    |> result.map_error(image_refusal),
+  )
+  let job = Job(..job, images: dict.from_list(images))
+  attempt(job, number: 1, sends: 1, started_ms: None, retries: [])
+}
+
+fn with_spare(
+  job: Job,
+  spare: series.Spare,
+  names: List(String),
+) -> Result(Completion, Refusal) {
+  let id = series.spare_id(job.command.request_id)
+  use saved <- result.try(
+    job.answers.find(id) |> result.map_error(answers_refusal),
+  )
+  case saved {
+    Some(answer) ->
+      replay(switched(job, spare, list.length(names)), id, answer, [])
+    None if spare.reserved -> Error(AlreadyRequested)
+    None -> start(job, names)
+  }
+}
+
+fn switched(job: Job, spare: series.Spare, images: Int) -> Job {
+  let command = job.command
+  let route = domain.scoped(spare.route, command.route <> ":" <> job.digest, 0)
+  Job(
+    ..job,
+    route:,
+    provider: spare.provider,
+    is_spare: True,
+    policy: spare.policy,
+    command: series.switch(command, spare),
+    maximum_micro: domain.maximum_micro(route, command.input, images:),
+    digest: domain.request_digest(route, command.input),
+  )
 }
 
 fn replay(
@@ -171,7 +192,8 @@ fn replay(
   retries: List(String),
 ) -> Result(Completion, Refusal) {
   use <- bool.guard(
-    when: saved.input_digest != job.digest,
+    when: saved.input_digest != job.digest
+      || { saved.route != "" && saved.route != domain.name(job.route) },
     return: Error(RequestIdReused),
   )
   let answer =
@@ -198,23 +220,16 @@ fn attempt(
   let Job(meter:, answers:, timer:, route:, command:, digest:, ..) = job
   let request_id = series.attempt_id(command.request_id, number)
   use _ <- result.try(
-    meter.reserve(ports.Reserve(
-      request_id: request_id,
-      turn_id: command.turn_id,
-      account: command.account,
-      period: command.period,
-      route: domain.name(route),
-      request_digest: digest,
-      price_version: domain.price_version(route),
-      maximum_micro: job.maximum_micro,
-      turn_limit_micro: command.turn_limit_micro,
-      turn_request_limit: command.turn_request_limit,
-    ))
+    series.reserve(meter, command, request_id, route, digest, job.maximum_micro)
     |> result.map_error(meter_refusal),
   )
   use permission <- result.try(
     series.permit(meter, job.policy, request_id)
     |> result.map_error(meter_refusal),
+  )
+  use <- bool.guard(
+    job.is_spare && permission != series.Send,
+    Error(AlreadyRequested),
   )
   let pass_on = fn(reason, refusal) {
     use <- bool.guard(when: !job.go_on(), return: Error(refusal))
@@ -226,7 +241,7 @@ fn attempt(
     )
     case found {
       Some(saved) -> replay(job, next_id, saved, retries)
-      None -> attempt(job, number:, sends:, started_ms:, retries:)
+      None -> attempt(primary_only(job), number:, sends:, started_ms:, retries:)
     }
   }
   use <- bool.lazy_guard(when: permission == series.Abandoned, return: fn() {
@@ -253,18 +268,9 @@ fn attempt(
     ))
   {
     Ok(answer) -> {
-      let saved =
-        ports.SavedAnswer(
-          input_digest: digest,
-          model: answer.model,
-          output: answer.output,
-          input_tokens: answer.input_tokens,
-          output_tokens: answer.output_tokens,
-          cache: answer.cache,
-          input_bytes: bit_array.byte_size(bit_array.from_string(command.input)),
-          route: domain.name(route),
-        )
-      let save_failure = case answers.save(request_id, saved) {
+      let save_failure = case
+        series.save(answers, request_id, answer, digest, command.input, route)
+      {
         Ok(Nil) -> None
         Error(error) -> Some(error)
       }
@@ -274,13 +280,43 @@ fn attempt(
       let code = domain.failure_code(failure)
       let elapsed_ms = timer.now_ms() - started_ms
       let unknown = Error(OutcomeUnknown(code: code, retries: retries))
+      use <- bool.guard(job.is_spare, unknown)
       case retry.decide(job.policy, sends, elapsed_ms, failure) {
-        retry.Stop -> unknown
+        retry.Stop -> {
+          use spare <- result.try(option.to_result(
+            command.spare,
+            OutcomeUnknown(code, retries),
+          ))
+          let images = dict.size(job.images)
+          use <- bool.guard(
+            !retry.exhausted(job.policy, sends, failure)
+              || domain.name(spare.route) == command.route
+              || !series.fits(spare, command.input, images)
+              || !job.go_on()
+              || !retry.fits(
+              job.policy,
+              spare.policy,
+              timer.now_ms() - started_ms,
+            ),
+            unknown,
+          )
+          attempt(
+            switched(job, spare, images),
+            1,
+            1,
+            Some(started_ms),
+            list.append(retries, [code]),
+          )
+        }
         retry.Repeat(after_ms:) -> {
           timer.sleep(after_ms)
           use <- bool.guard(when: !job.go_on(), return: unknown)
+          let next = case retry.explicit(failure) {
+            True -> job
+            False -> primary_only(job)
+          }
           attempt(
-            job,
+            next,
             number: number + 1,
             sends: sends + 1,
             started_ms: Some(started_ms),
@@ -290,6 +326,10 @@ fn attempt(
       }
     }
   }
+}
+
+fn primary_only(job: Job) -> Job {
+  Job(..job, command: Command(..job.command, spare: None))
 }
 
 fn finish(
@@ -303,6 +343,7 @@ fn finish(
   let billing =
     billing.settle(meter, timer, route, request_id, answer, maximum_micro)
   Completion(
+    route: domain.name(route),
     model: answer.model,
     output: answer.output,
     billing:,

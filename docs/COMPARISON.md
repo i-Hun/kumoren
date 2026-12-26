@@ -36,6 +36,8 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 
 ## Agent loop, models, tools
 
+Kumonren can also [ask one spare model](adr/0117-one-spare-model.md) after repeated refusals and show who answered (#495). Off by default.
+
 Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/built-in.mdx), [configuration.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/agents/configuration.mdx), [model-providers.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/organization/model-providers.mdx), [prompt_cache.go](https://github.com/omnara-ai/omnara/blob/8e09e96a/internal/model/prompt_cache.go), [mcp.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/mcp.mdx); OCE [configuration.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/configuration.md), [repository-credentials.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/repository-credentials.md), [namespace-plugin-releases.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/namespace-plugin-releases.md). Also Omnara [github.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/integrations/github.mdx), [permissions.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a/docs/tools/permissions.mdx); OCE [agent-plugins.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/agent-plugins.md), [connection-templates.md](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/docs/reference/connection-templates.md), [openclaw-config-schema.json](https://github.com/openclaw/openclaw-enterprise/blob/d9740ab/deploy/runtime/openclaw-config-schema.json).
 
 | Capability | Omnara | OCE | Kumonren | Issue, card |
@@ -43,8 +45,8 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Durable turns: journal, recovery, Stop, steering | yes | partial | yes |  |
 | Context compaction | yes | yes | yes | #397 |
 | Provider prompt cache | yes | partial | yes |  |
-| Several models, personal choice | yes | yes | yes |  |
-| Provider formats, key failover, reasoning effort | yes | partial | yes |  |
+| Several models, personal choice | yes | yes | yes; optional [spare](adr/0117-one-spare-model.md) | #495 |
+| Provider formats, key failover on the same model, reasoning effort | yes | partial | yes |  |
 | Web search and page reading | yes | partial | yes |  |
 | Shell and files in a sandbox | yes | yes | yes |  |
 | Background processes | yes | yes | yes |  |

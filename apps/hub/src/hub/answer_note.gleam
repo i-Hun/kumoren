@@ -3,6 +3,7 @@
 //// so no model can leave it out.
 
 import approvals
+import audit
 import gleam/dict
 import gleam/json
 import gleam/list
@@ -12,7 +13,9 @@ import gleam/string
 import hub/answer
 import hub/held_call
 import hub/mcp/free_call
+import hub/model_receipt
 import hub/question_api
+import hub/reply
 import hub/send_record
 import mcp_plans
 import pog
@@ -32,6 +35,16 @@ pub fn lines(
   use ends <- result.try(
     mcp_plans.plan_ends(db, turn_id) |> result.map_error(free_call.refused),
   )
+  use events <- result.try(
+    audit.events(db, turn_id)
+    |> result.map_error(fn(_) {
+      reply.problem("model_receipt_unavailable", 503)
+    }),
+  )
+  use model <- result.try(
+    model_receipt.note(events, turn_id)
+    |> result.map_error(fn(_) { reply.defect("missing model reservation") }),
+  )
   // Of a plan that asked nobody the person knows nothing.
   use allowed <- result.map(
     list.try_map(ends, fn(end) {
@@ -47,7 +60,10 @@ pub fn lines(
       held_call.failed(held_call.Stored(refusal))
     }),
   )
-  list.append(list.map(lapses, lapse), list.flatten(allowed))
+  list.append(
+    model,
+    list.append(list.map(lapses, lapse), list.flatten(allowed)),
+  )
 }
 
 fn lapse(lapse: questions.Lapse) -> String {

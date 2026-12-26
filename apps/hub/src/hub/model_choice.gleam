@@ -3,11 +3,15 @@
 
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import hub/context.{type Context, Context}
+import hub/model_setting
 import hub/reply
 import hub/stored_model
 import identity
+import models
 import sessions
+import usage
 import wisp.{type Response}
 
 /// A pending turn needs a proven choice, including after an upgrade.
@@ -44,6 +48,34 @@ pub fn require(
       }
     Ok(None) -> fail(context, grant)
     Ok(Some(_)) -> reply.problem("model_not_allowed", 403)
+  }
+}
+
+/// Only the hub can choose the spare. A disabled or removed route must
+/// not turn a replay of an already sent spare into a new primary request.
+pub fn spare(
+  context: Context,
+  id: String,
+) -> Result(Option(models.Spare), models.Refusal) {
+  use reserved <- result.try(
+    usage.has_reservation(context.db, models.spare_id(id))
+    |> result.replace_error(models.MeterUnavailable),
+  )
+  case model_setting.spare_for(context.additional_models, context.model) {
+    None if reserved -> Error(models.AlreadyRequested)
+    None -> Ok(None)
+    Some(model) ->
+      Ok(
+        Some(models.spare(
+          model.route,
+          model.provider,
+          model.retry,
+          model.input_tokens,
+          model.turn_limit_micro,
+          model.turn_request_limit,
+          reserved,
+        )),
+      )
   }
 }
 

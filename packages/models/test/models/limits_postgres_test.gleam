@@ -128,6 +128,7 @@ fn complete(
     policy,
     ports.Timer(now_ms: fn() { 0 }, sleep: fn(_) { Nil }),
     route,
+    spare: None,
     request_id:,
     turn_id:,
     account:,

@@ -223,13 +223,26 @@ fn retry_after(headers: List(#(String, String))) -> domain.Wait {
 /// read only as `Retry-After`.
 fn read(response: ffi.HttpReply) -> Result(Reply, ports.Interrupted) {
   let #(status, headers, bytes) = response
-  use <- bool.lazy_guard(status != 200, fn() {
-    lost(domain.Refused(status:, wait: retry_after(headers)))
-  })
   use <- bool.guard(
     when: bit_array.byte_size(bytes) > reply.byte_limit,
     return: lost(domain.Lost("reply_too_large")),
   )
+  use <- bool.lazy_guard(status != 200, fn() {
+    // A gateway may wrap a partial or billable reply in an error status.
+    case bit_array.to_string(bytes) {
+      Error(Nil) -> lost(domain.Lost("invalid_reply"))
+      Ok(body) ->
+        case
+          list.any(["\"choices\"", "\"usage\"", "data:"], string.contains(
+            body,
+            _,
+          ))
+        {
+          True -> lost(domain.Lost("partial_reply"))
+          False -> lost(domain.Refused(status:, wait: retry_after(headers)))
+        }
+    }
+  })
   reply.parse(bytes)
   |> result.replace_error(ports.Interrupted(domain.Lost("invalid_reply")))
 }

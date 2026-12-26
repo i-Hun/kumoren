@@ -248,17 +248,20 @@ fn round_up(exact: Int) -> Int {
   { exact + per_million - 1 } / per_million
 }
 
+pub fn maximum_input(route: Route, input: String, images: Int) -> Int {
+  bit_array.byte_size(bit_array.from_string(input))
+  + images
+  * route.image_tokens
+  + template_room
+}
+
 /// The most this request can cost. Every byte of the input is a token bound,
 /// `images` of them come on top, and the rest is room for the tokens of the chat
 /// template. The label that an image travels with is shorter than its name in
 /// the input. No cache hit is assumed: every input token has the highest of the
 /// three input prices.
 pub fn maximum_micro(route: Route, input: String, images images: Int) -> Int {
-  let tokens =
-    bit_array.byte_size(bit_array.from_string(input))
-    + images
-    * route.image_tokens
-    + template_room
+  let tokens = maximum_input(route, input, images)
   let dearest =
     int.max(
       route.input_price,

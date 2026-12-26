@@ -9,6 +9,7 @@ import models/complete/handler
 import models/complete/openai
 import models/complete/retry
 import models/complete/series
+import models/complete/shown
 import models/complete/timer as timer_adapter
 import models/complete/usage as usage_adapter
 import models/domain
@@ -35,14 +36,19 @@ pub type Meter =
 pub type MeterError =
   ports.MeterError
 
-/// The adapter must send `max_output_tokens` from the request. It must not
-/// retry by itself: a second send under a new key could pay twice.
 pub type Provider =
   ports.Provider
 
 /// When a refused request may be sent again. Built only by `retry_policy`.
 pub type Policy =
   retry.Policy
+
+pub type Spare =
+  series.Spare
+
+pub const spare = series.Spare
+
+pub const spare_id = series.spare_id
 
 /// The clock and the pause of the attempts: `timer`, or a fake in tests.
 pub type Timer =
@@ -106,10 +112,8 @@ pub type Invalid {
   Invalid(field: String)
 }
 
-/// One model request. `input` is a JSON object with `messages` and `tools` in
-/// the OpenAI shape, text only; it never names a model or a token limit. A tool
-/// result may name an image of its turn in the field `image`. Every other part
-/// that is not text is refused, because the upper bound counts bytes.
+/// OpenAI messages and tools, text only except for image names in tool results.
+/// Neither the route nor the token limit comes from the input.
 pub type Request {
   Request(
     request_id: String,
@@ -118,9 +122,7 @@ pub type Request {
     max_output_tokens: Int,
     /// The route takes `cache_control` marks.
     cache_hints: Bool,
-    /// Gets the text of the answer in parts while the model writes it, all of it
-    /// before the provider returns. After an `Error` it must not be called
-    /// again; the answer is not affected. `None` asks for the answer as a whole.
+    /// Show parts before returning. Stop showing on error, not reading.
     show: Option(fn(String) -> Result(Nil, NotShown)),
   )
 }
@@ -152,6 +154,7 @@ pub type Interrupted {
 /// returns `AlreadyRequested` instead of buying another answer.
 pub type Completion {
   Completion(
+    route: String,
     model: String,
     output: String,
     billing: Billing,
@@ -306,8 +309,7 @@ pub fn postgres(db: pog.Connection) -> Answers {
   )
 }
 
-/// The adapter sends `max_output_tokens` and does not retry by itself: a
-/// second send under a new key could pay twice.
+/// Send once, with the requested output limit.
 pub fn provider(send: fn(Request) -> Result(Answer, Interrupted)) -> Provider {
   ports.Provider(send: fn(request) {
     case
@@ -500,10 +502,7 @@ pub fn openai_provider(
 /// `show` gets the text of an answer while the model writes it, with the request
 /// id of the attempt: the parts of two attempts never belong to one text. A
 /// replay of a saved answer shows nothing.
-/// `image` gives an image of this turn and of no other. It is asked before money
-/// is reserved.
-/// Every refusal except `OutcomeUnknown` means this call did not send the last
-/// attempt.
+/// `image` gives an image of this turn before money is reserved.
 pub fn complete(
   meter: Meter,
   answers: Answers,
@@ -511,6 +510,7 @@ pub fn complete(
   policy: Policy,
   timer: Timer,
   allowed_route: Route,
+  spare spare: Option(Spare),
   request_id request_id: String,
   turn_id turn_id: String,
   account account: String,
@@ -526,17 +526,18 @@ pub fn complete(
   handler.handle(
     meter,
     answers,
-    provider,
+    shown.guard(provider, spare, show),
     policy,
     timer,
     allowed_route,
-    handler.Command(
-      request_id: request_id,
-      turn_id: turn_id,
-      account: account,
-      period: period,
-      route: route,
-      input: input,
+    series.Command(
+      spare:,
+      request_id:,
+      turn_id:,
+      account:,
+      period:,
+      route:,
+      input:,
       image:,
       turn_limit_micro: turn_limit_micro,
       turn_request_limit: turn_request_limit,
@@ -550,6 +551,7 @@ pub fn complete(
 
 fn handler_completion_to_public(completion: handler.Completion) -> Completion {
   Completion(
+    route: completion.route,
     model: completion.model,
     output: completion.output,
     billing: billing_to_public(completion.billing),

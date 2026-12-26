@@ -62,6 +62,24 @@ pub fn abandoned_after_ms(policy: Policy) -> Int {
   policy.send_ms + 5000
 }
 
+/// A pause that did not fit, a transport error or an abandoned attempt
+/// cannot authorize a different model. Only actual refusals count.
+pub fn exhausted(policy: Policy, sends: Int, failure: domain.Failure) -> Bool {
+  sends == policy.max_attempts && explicit(failure)
+}
+
+pub fn explicit(failure: domain.Failure) -> Bool {
+  case failure {
+    domain.Refused(status:, wait:) ->
+      wait != domain.Unreadable && list.contains(repeatable_statuses, status)
+    domain.NotConnected | domain.Lost(_) | domain.Unusable(_) -> False
+  }
+}
+
+pub fn fits(primary: Policy, spare: Policy, elapsed_ms: Int) -> Bool {
+  elapsed_ms + spare.send_ms <= primary.window_ms
+}
+
 /// `attempt` is the number of the attempt that just failed, counting from 1.
 /// `elapsed_ms` is the time since the start of the first send.
 pub fn decide(

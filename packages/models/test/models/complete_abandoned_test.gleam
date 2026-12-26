@@ -9,6 +9,7 @@ import gleam/option.{None}
 import models/complete/billing
 import models/complete/handler
 import models/complete/retry
+import models/complete/series
 import models/domain
 import models/ports
 
@@ -133,7 +134,8 @@ fn complete(
     policy,
     ports.Timer(now_ms: fn() { 0 }, sleep: fn(_) { Nil }),
     allowed_route(),
-    handler.Command(
+    series.Command(
+      spare: None,
       request_id: "r",
       turn_id: "t",
       account: "a",
@@ -151,6 +153,7 @@ fn complete(
 
 fn completion(retries: List(String)) -> handler.Completion {
   handler.Completion(
+    route: "model-a",
     model: "model-a",
     output: "hi",
     billing: billing.Charged(cost_micro: domain.cost_micro(

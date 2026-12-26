@@ -179,7 +179,12 @@ fn ask(
 ) -> Response {
   // The requests of an executor count against the limits of the lead's turn.
   use allowance <- billed(context, grant)
-  let completion =
+  let selected = case summary {
+    "" -> model_choice.spare(context, request_id)
+    _ -> Ok(None)
+  }
+  let completion = {
+    use spare <- result.try(selected)
     models.complete(
       context.meter(grant),
       context.answers,
@@ -187,6 +192,7 @@ fn ask(
       context.retry,
       context.timer,
       route,
+      spare:,
       request_id:,
       turn_id: allowance.turn_id,
       account: hub.account,
@@ -199,6 +205,7 @@ fn ask(
       show:,
       go_on: fn() { turn_access.still_holds(context, grant) },
     )
+  }
   case summary {
     "" -> Nil
     kind -> report(context, allowance.turn_id, request_id, kind)
@@ -206,7 +213,7 @@ fn ask(
   case completion {
     Error(refusal) -> refused_call.response(context, grant, refusal)
     // Another model than the allowed one answered: the turn fails (ADR-0030).
-    Ok(models.Completion(model:, save_failure:, ..)) if model != grant.model -> {
+    Ok(models.Completion(route:, model:, save_failure:, ..)) if model != route -> {
       context.model_failed(observe.Mismatch, 1)
       case
         sessions.fail_turn(

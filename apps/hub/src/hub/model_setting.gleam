@@ -4,7 +4,7 @@
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import hub/company.{type Problem, Invalid, Missing}
@@ -17,6 +17,7 @@ import models
 pub type Model {
   Model(
     model: String,
+    spare_for: Option(String),
     model_profile: ModelProfile,
     route: models.Route,
     input_tokens: Int,
@@ -90,6 +91,37 @@ fn valid_id(id: String) -> Bool {
   }
 }
 
+/// Only the primary can nominate a spare. Additional model IDs are not names.
+pub fn spare(
+  get: Get,
+  primary: String,
+  others: List(Model),
+) -> Result(List(Model), Problem) {
+  let setting = "KUMONREN_MODEL_SPARE"
+  case get(setting) {
+    None | Some("") -> Ok(others)
+    Some(name) -> {
+      use <- bool.guard(
+        !list.any(others, fn(model) { model.model == name }),
+        Error(Invalid(setting)),
+      )
+      Ok(
+        list.map(others, fn(model) {
+          case model.model == name {
+            True -> Model(..model, spare_for: Some(primary))
+            False -> model
+          }
+        }),
+      )
+    }
+  }
+}
+
+pub fn spare_for(models: List(Model), primary: String) -> Option(Model) {
+  list.find(models, fn(model) { model.spare_for == Some(primary) })
+  |> option.from_result
+}
+
 /// Use exactly the first model's validators. Errors name the actual setting,
 /// never its value, even when it is the key of a provider.
 pub fn additional(
@@ -145,6 +177,7 @@ pub fn read(get: Get, secrets: List(String)) -> Result(Model, Problem) {
   ))
   Model(
     model:,
+    spare_for: None,
     model_profile:,
     route:,
     input_tokens:,

@@ -139,6 +139,7 @@ fn complete_on(
     policy(),
     zero_timer(),
     route,
+    spare: None,
     request_id: request_id,
     turn_id: turn_id,
     account: account,
@@ -437,6 +438,7 @@ fn expected_result_of(
     }
     False, Answered ->
       Ok(models.Completion(
+        route: "model-a",
         model: "model-a",
         output: "hi",
         billing: models.Charged(cost_micro: cost_micro),
@@ -641,6 +643,7 @@ fn check_cut(
         [], Answered if point >= 6 ->
           Ok(
             models.Completion(
+              route: "model-a",
               model: "model-a",
               output: "hi",
               billing: models.Charged(cost_micro: cost_micro),

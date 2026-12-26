@@ -272,6 +272,17 @@ pub fn a_reply_without_usage_has_no_tokens_test() -> Nil {
   assert answer.input_tokens == 0
 }
 
+pub fn an_error_status_with_output_is_not_a_refusal_test() -> Nil {
+  use body <- list.each([
+    reply,
+    "data: {\"choices\":[",
+    "{\"usage\":{\"total_tokens\":8}}",
+  ])
+  let port = serve(process.new_subject(), 503, [], body, 0)
+  assert call(local(port), 5000)
+    == Error(ports.Interrupted(domain.Lost("partial_reply")))
+}
+
 /// A client that repeats a refused request would pay twice.
 pub fn a_refusal_is_sent_once_test() -> Nil {
   use #(status, headers, wait) <- list.each([
