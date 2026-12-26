@@ -39,6 +39,7 @@ fn run_of(
       None,
       triggers.once(now() - 5),
       None,
+      triggers.kept,
     )
   let assert Ok(id) =
     triggers.create(context.db, person_id: person, draft:, now: now() - 9)

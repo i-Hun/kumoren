@@ -216,6 +216,49 @@ where mattermost_user_id = $1
   |> pog.execute(db)
 }
 
+/// A row you get from running the `chat_of` query
+/// defined in `./src/mattermost/posts/sql/chat_of.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ChatOfRow {
+  ChatOfRow(mattermost_user_id: String, channel_id: String)
+}
+
+/// The linked account of a person and the direct channel that it wrote in last.
+/// A thread `<channel>:<thread>` counts as its channel.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn chat_of(
+  db: pog.Connection,
+  a_person_id: String,
+) -> Result(pog.Returned(ChatOfRow), pog.QueryError) {
+  let decoder = {
+    use mattermost_user_id <- decode.field(0, decode.string)
+    use channel_id <- decode.field(1, decode.string)
+    decode.success(ChatOfRow(mattermost_user_id:, channel_id:))
+  }
+
+  "-- The linked account of a person and the direct channel that it wrote in last.
+-- A thread `<channel>:<thread>` counts as its channel.
+select
+  a.mattermost_user_id,
+  split_part(p.channel_id, ':', 1) as channel_id
+from mattermost.account a
+join mattermost.post p on p.mattermost_user_id = a.mattermost_user_id
+where a.person_id = $1
+order by p.created_at desc
+limit 1;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(a_person_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `is_handled` query
 /// defined in `./src/mattermost/posts/sql/is_handled.sql`.
 ///

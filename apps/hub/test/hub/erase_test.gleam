@@ -212,6 +212,7 @@ pub fn a_person_is_erased_by_the_command_test() -> Nil {
         None,
         triggers.cron("0 9 * * *", "UTC"),
         None,
+        triggers.kept,
       ),
       now: now(),
     )

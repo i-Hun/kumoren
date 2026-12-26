@@ -41,6 +41,7 @@ packages = [
   { name = "oidcc", version = "3.9.2", build_tools = ["rebar3", "mix"], requirements = ["igniter", "jose", "telemetry", "telemetry_registry"], otp_app = "oidcc", source = "hex", outer_checksum = "E469213A2518904E805FF4F8325A405AC740A74A381E711968D32636C10D9C9B" },
   { name = "postgrex", version = "0.23.1", build_tools = ["mix"], requirements = ["db_connection", "decimal", "jason", "table"], otp_app = "postgrex", source = "hex", outer_checksum = "D5ADCB6F280774565537E958CBC8175686CE73E75C19446F2A90D55A035B232E" },
   { name = "ranch", version = "2.5.0", build_tools = ["make", "rebar3"], requirements = [], otp_app = "ranch", source = "hex", outer_checksum = "5B9F52F3200503D71E214799BBE0E53E3BE60C03ED95FB5593C8B930F87C3F35" },
+  { name = "shellout", version = "1.8.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "shellout", source = "hex", outer_checksum = "C416356D45151F298108C9DB9CD1EDE0313F620B5EDBB5766CD7237659D87841" },
   { name = "simplifile", version = "2.7.0", build_tools = ["gleam"], requirements = ["filepath", "gleam_stdlib"], otp_app = "simplifile", source = "hex", outer_checksum = "A2727627B063E87351934C7F7F008F2D1FDB16F6DE0B8C79F9E46459CFC9C164" },
   { name = "splitter", version = "1.3.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "splitter", source = "hex", outer_checksum = "8F1485306E0D59168A39E12ED8844F9F616EC59C3C63AFCFDAE04DBD68690CBC" },
   { name = "telemetry", version = "1.4.3", build_tools = ["rebar3"], requirements = [], otp_app = "telemetry", source = "hex", outer_checksum = "17A63581CF2E832A238287F5FE6811E8CA1F333249F1376AD653164A3C4770D4" },
@@ -60,4 +61,5 @@ gleam_stdlib = { version = ">= 1.0.0 and < 2.0.0" }
 gleeunit = { version = ">= 1.11.0 and < 2.0.0" }
 input = { version = ">= 1.0.1 and < 2.0.0" }
 mist = { version = ">= 6.0.3 and < 7.0.0" }
+shellout = { version = ">= 1.8.0 and < 2.0.0" }
 simplifile = { version = ">= 2.7.0 and < 3.0.0" }

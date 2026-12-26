@@ -85,6 +85,7 @@ fn add(
     text(draft.script),
     field,
     values,
+    domain.report_name(draft.report),
   )
   |> result.replace(Nil)
   |> result.map_error(storage.failure)

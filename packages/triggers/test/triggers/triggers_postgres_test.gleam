@@ -47,7 +47,15 @@ fn person() -> String {
 }
 
 fn draft(plan: triggers.Plan) -> triggers.Draft {
-  triggers.draft(None, "Report", "Which orders are late?", None, plan, None)
+  triggers.draft(
+    None,
+    "Report",
+    "Which orders are late?",
+    None,
+    plan,
+    None,
+    triggers.kept,
+  )
 }
 
 fn waiting(db: pog.Connection, id: String) -> List(triggers.Waiting) {
@@ -78,9 +86,9 @@ pub fn a_single_time_runs_once_test() -> Nil {
   assert run.planned_at == new_year + hour
   assert run.planned_wall == "2026-01-01 01:00"
   assert next_at(db, person) == None
-  let assert Ok(Nil) = triggers.end(db, run, triggers.Sent("c1"))
+  let assert Ok(Nil) = triggers.end(db, run, triggers.Sent("c1"), None)
   // What has ended stays as it ended.
-  let assert Ok(Nil) = triggers.end(db, run, triggers.Refused("later"))
+  let assert Ok(Nil) = triggers.end(db, run, triggers.Refused("later"), None)
   assert waiting(db, id) == []
   let assert Ok([past]) = triggers.history(db, person, id)
   assert past.outcome == Some(triggers.Sent("c1"))
@@ -297,6 +305,7 @@ pub fn a_bound_run_with_a_script_is_found_by_its_session_test() -> Nil {
         None,
         base.plan,
         Some("./check-disk"),
+        triggers.kept,
       ),
       now: new_year,
     )
@@ -306,7 +315,39 @@ pub fn a_bound_run_with_a_script_is_found_by_its_session_test() -> Nil {
   let session = "s-" <> person
   assert triggers.scripts(db, session) == Ok([])
   let assert Ok(Nil) =
-    triggers.bind(db, run, session_id: session, message: "the message")
+    triggers.bind(db, run.trigger_id, run.slot, session, "the message")
   assert triggers.scripts(db, session) == Ok([#("the message", "./check-disk")])
+  clear(db, person)
+}
+
+pub fn the_delivery_of_a_run_is_kept_with_it_test() -> Nil {
+  use db <- with_db
+  let person = person()
+  let draft =
+    triggers.draft(
+      None,
+      "News",
+      "Anything new?",
+      None,
+      triggers.once(new_year + hour),
+      None,
+      triggers.chat_if_news,
+    )
+  let assert Ok(id) = triggers.create(db, person, draft, now: new_year)
+  fire(db, new_year + hour)
+  let assert [run] = waiting(db, id)
+  assert run.report == triggers.chat_if_news
+  let assert Ok(Some(reported)) = triggers.reported(db, id)
+  assert reported.name == "News"
+  // What the delivery wrote stays when the sender ends the run after it.
+  let assert Ok(Nil) = triggers.deliver(db, id, run.slot, triggers.Delivered)
+  let assert Ok(Nil) =
+    triggers.end(db, run, triggers.Sent("c1"), Some(triggers.Pending("")))
+  let assert Ok([past]) = triggers.history(db, person, id)
+  assert past.delivery == Some(triggers.Delivered)
+  let assert Ok(seconds) = triggers.failing(db, id, run.slot, "not_sent")
+  assert seconds == 0
+  let assert Ok([past]) = triggers.history(db, person, id)
+  assert past.delivery == Some(triggers.Pending("not_sent"))
   clear(db, person)
 }

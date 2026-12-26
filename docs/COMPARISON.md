@@ -23,7 +23,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Slack | yes | yes | yes |  |
 | Microsoft Teams | no | yes | yes |  |
 | Discord | yes | no | yes |  |
-| Command-line client | yes | yes | yes |  |
+| Command-line client | yes | yes | yes; [local snapshots/rollback, @file, @url requests, AGENTS.md, trusted send hooks](guide/local-project.md) | #491 |
 | HTTP API with event stream and idempotent retries | yes | partial | yes |  |
 | Personal and service API keys, request limits | yes | partial | yes |  |
 | Kumonren offered as an MCP server | yes | no | yes |  |
@@ -86,7 +86,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Self-updating personal wiki | — | — | yes | #497 |
 | Import from another platform | partial | partial | partial |  |
 
-- Kumonren shares agents with teams, not chosen people. At the default autonomy level an agent's card ends without review. The goal judge sees only the result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
+- Agent sharing is team-only. By default, cards finish without review. The goal judge sees only result text. Memory search needs an engine. Import takes its JSON and Hermes. Suggestions: web-only.
 
 ## Sandbox, machines, keys
 
