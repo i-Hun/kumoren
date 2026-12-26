@@ -1,4 +1,4 @@
-# ADR-0110: Limits of a day and a month
+# ADR-0116: Limits of a day and a month
 
 Status: proposed 2026-12-26, together with its code. Needed by [#451](https://github.com/i-Hun/kumonren/issues/451). Changes what [ADR-0105](0105-who-sees-spend.md) says about windows.
 

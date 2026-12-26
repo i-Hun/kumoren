@@ -1,5 +1,7 @@
 //// What comes with a package from outside, and what an import of it gives.
 
+import gleam/option.{type Option, None, Some}
+import gleam/string
 import gleam/time/timestamp.{type Timestamp}
 import skill_hub/domain.{type File}
 
@@ -84,4 +86,12 @@ pub type Imported {
     imported_by: String,
     imported_at: Timestamp,
   )
+}
+
+/// The same entry without its first directory; an entry at the top has none.
+pub fn below_top(entry: Entry) -> Option(Entry) {
+  case string.split_once(entry.path, "/") {
+    Ok(#(_, "")) | Error(_) -> None
+    Ok(#(_, below)) -> Some(Entry(..entry, path: below))
+  }
 }

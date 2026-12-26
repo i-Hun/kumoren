@@ -8761,6 +8761,13 @@ export interface components {
             /** @enum {string} */
             outcome: "returned" | "started" | "not_yet" | "held" | "unknown" | "none";
             result: string | null;
+            /** @description A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills. */
+            suggestion?: {
+                name: string;
+                description: string;
+                /** @description SKILL.md, not cut. */
+                skill_md: string;
+            };
         } | {
             /** @enum {string} */
             kind: "document_read";

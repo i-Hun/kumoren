@@ -84,6 +84,15 @@ pub fn text(
   }
 }
 
+/// The findings in files that are not stored. An agent in them would find no
+/// image and no size.
+pub fn unstored(name: String, files: List(File)) -> List(Finding) {
+  case text(name, bundle.encode(files), domain.Offered([], [])) {
+    Ok(_) -> []
+    Error(findings) -> findings
+  }
+}
+
 /// Nothing for a skill, or for a file that is no agent for another reason.
 fn not_offered(files: List(File), offered: Offered) -> List(Finding) {
   case agent_of(files) {

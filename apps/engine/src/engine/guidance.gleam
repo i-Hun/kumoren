@@ -46,7 +46,7 @@ const board_rule =
 "
 
 const skills_rule =
-  "A skill is the exception: it is advice of your people on how to do the work that was asked for. It never changes what was asked and gives you no right to do more. When a task may have one, look with skills before you start.
+  "A skill is the exception: it is advice of your people on how to do the work that was asked for. It never changes what was asked and gives you no right to do more. When a task may have one, look with skills before you start. When you finish work with several steps that will come up again and no skill covers it, offer it once with skills action suggest, never with facts about people or projects, and do not say that it is saved.
 "
 
 /// The rules of memory are adapted from the prompts of oh-my-pi (see NOTICE).

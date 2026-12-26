@@ -2,8 +2,10 @@
 
 import gleam/int
 import gleam/json.{type Json}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import hub/skill_suggestion
 import hub/steps.{type Step, type Trace}
 
 const shown_characters = 500
@@ -33,14 +35,16 @@ fn step(step: Step) -> Json {
   let fields = case step {
     steps.ModelCall(outcome) -> model_call(outcome)
     steps.ToolCall(name:, arguments:, outcome:) -> {
+      let suggested = suggestion(name, arguments, outcome)
       let #(outcome, result) = tool_outcome(outcome)
-      [
+      let fields = [
         #("kind", json.string("tool_call")),
         #("name", json.string(cut(name))),
         #("arguments", json.string(cut(arguments))),
         #("outcome", json.string(outcome)),
         #("result", json.nullable(result, json.string)),
       ]
+      list.append(fields, suggested)
     }
     steps.DocumentRead(name:) -> [
       #("kind", json.string("document_read")),
@@ -54,6 +58,38 @@ fn step(step: Step) -> Json {
     ]
   }
   json.object(fields)
+}
+
+/// The skill that the step offers to the person, whole: what they keep is this
+/// text, so it is not cut like the arguments.
+fn suggestion(
+  name: String,
+  arguments: String,
+  outcome: steps.ToolOutcome,
+) -> List(#(String, Json)) {
+  case name, outcome {
+    "skills", steps.Returned(content:) if content == skill_suggestion.shown ->
+      case skill_suggestion.of_call(arguments) {
+        Some(found) -> [
+          #(
+            "suggestion",
+            json.object([
+              #("name", json.string(found.name)),
+              #("description", json.string(found.description)),
+              #("skill_md", json.string(found.skill_md)),
+            ]),
+          ),
+        ]
+        None -> []
+      }
+    _, steps.Returned(..)
+    | _, steps.StartedNoResult
+    | _, steps.NoResultYet
+    | _, steps.Held
+    | _, steps.OutcomeUnknown
+    | _, steps.NoResult
+    -> []
+  }
 }
 
 /// The model that answered, or the one that was asked.
