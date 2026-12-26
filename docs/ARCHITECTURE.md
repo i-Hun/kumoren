@@ -103,7 +103,7 @@ The working copy shortens large tool results. The model can read them in parts o
 2. Mark the reservation as sent.
 3. Record the real price after the answer. Cached input has its own price; step 1 assumes none.
 
-Installation, person and team limits, also [daily or monthly](adr/0110-limits-of-a-day-and-a-month.md): each acts. A request counts for the conversation's owner and each of their teams. A sent reservation is never released automatically: an unknown outcome stays until `settle`. Operators use `spend`, `limit`, `limits`, `team`.
+Installation, person and team limits, also [daily or monthly](adr/0116-limits-of-a-day-and-a-month.md): each acts. A request counts for the conversation's owner and each of their teams. A sent reservation is never released automatically: an unknown outcome stays until `settle`. Operators use `spend`, `limit`, `limits`, `team`.
 
 ## Running on Kubernetes and Docker
 
