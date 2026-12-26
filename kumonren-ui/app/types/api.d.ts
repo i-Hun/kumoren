@@ -707,7 +707,7 @@ export interface paths {
                         text: string;
                         /** @description Ids of up to 10 files of this conversation. The stored text gets a line for each. */
                         files?: string[];
-                        /** @description The agent that answers in this conversation from its next turn on, as scope/name. A conversation has one for good. */
+                        /** @description The written agent for future turns, as scope/name. To replace a chosen agent, use PUT on the conversation’s settings. */
                         agent?: string | null;
                         model?: components["schemas"]["ModelChoice"];
                     };
@@ -808,7 +808,7 @@ export interface paths {
                             session_id: string;
                             /** @description The agent that people chose, as scope/name. */
                             agent: string | null;
-                            /** @description The name fixed for this conversation, even if no longer offered. Null before the first message or if the original model is unknown. With messages and no model, history stays readable but new messages are refused (409 model_unavailable). Start a new conversation instead. */
+                            /** @description The current model, even if no longer offered. Null before the first message or if the model is unknown. If unavailable, history stays readable but new messages are refused (409 model_unavailable) until you choose an offered model in settings. */
                             model: string | null;
                             messages: components["schemas"]["Message"][];
                             cost: components["schemas"]["Cost"];
@@ -1338,6 +1338,252 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/{name}/messages/{sequence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel a waiting message. It stays in the conversation but never reaches the agent. Repeating a cancellation changes nothing. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                    /** @description The sequence returned when the message was sent. */
+                    sequence: components["parameters"]["Sequence"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Changed"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_message */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_message";
+                        };
+                    };
+                };
+                /** @description message_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "message_taken";
+                        };
+                    };
+                };
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{name}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reorder waiting messages. Only the listed messages trade places; their sequence numbers stay the same. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Message sequences in the desired order. List only waiting corrections or only messages waiting for a new turn. Mixing them returns queue_changed. */
+                        sequences: number[];
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Changed"];
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_message */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_message";
+                        };
+                    };
+                };
+                /** @description message_taken, queue_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "message_taken" | "queue_changed";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{name}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the model, the written agent or both for future turns. A running turn, even one waiting or stopping, prevents the change. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description A name listed in models by GET /api/v1/agents. */
+                        model?: string;
+                        /** @description A written agent you may use, as scope/name. Null restores the base agent. A program key cannot switch agents. */
+                        agent?: string | null;
+                    } | unknown | unknown;
+                };
+            };
+            responses: {
+                200: components["responses"]["Changed"];
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_agent */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_agent";
+                        };
+                    };
+                };
+                /** @description turn_running, model_unavailable, other_agent */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "turn_running" | "model_unavailable" | "other_agent";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/{name}/turns/{turn_id}/stop": {
         parameters: {
             query?: never;
@@ -1667,7 +1913,7 @@ export interface paths {
                         text: string;
                         /** @description Ids of up to 10 files of this conversation. The stored text gets a line for each. */
                         files?: string[];
-                        /** @description The agent that answers in this conversation from its next turn on, as scope/name. A conversation has one for good. */
+                        /** @description The written agent for future turns, as scope/name. To replace a chosen agent, use PUT on the conversation’s settings. */
                         agent?: string | null;
                         model?: components["schemas"]["ModelChoice"];
                     };
@@ -1770,7 +2016,7 @@ export interface paths {
                             session_id: string;
                             /** @description The agent that people chose, as scope/name. */
                             agent: string | null;
-                            /** @description The name fixed for this conversation, even if no longer offered. Null before the first message or if the original model is unknown. With messages and no model, history stays readable but new messages are refused (409 model_unavailable). Start a new conversation instead. */
+                            /** @description The current model, even if no longer offered. Null before the first message or if the model is unknown. If unavailable, history stays readable but new messages are refused (409 model_unavailable) until you choose an offered model in settings. */
                             model: string | null;
                             messages: components["schemas"]["Message"][];
                             cost: components["schemas"]["Cost"];
@@ -2309,6 +2555,258 @@ export interface paths {
                 503: components["responses"]["Unavailable"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team}/sessions/{name}/messages/{sequence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel a waiting message. It stays in the conversation but never reaches the agent. Repeating a cancellation changes nothing. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
+                    team: components["parameters"]["Team"];
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                    /** @description The sequence returned when the message was sent. */
+                    sequence: components["parameters"]["Sequence"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Changed"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_message */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_message";
+                        };
+                    };
+                };
+                /** @description message_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "message_taken";
+                        };
+                    };
+                };
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team}/sessions/{name}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reorder waiting messages. Only the listed messages trade places; their sequence numbers stay the same. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
+                    team: components["parameters"]["Team"];
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Message sequences in the desired order. List only waiting corrections or only messages waiting for a new turn. Mixing them returns queue_changed. */
+                        sequences: number[];
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Changed"];
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_message */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_message";
+                        };
+                    };
+                };
+                /** @description message_taken, queue_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "message_taken" | "queue_changed";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team}/sessions/{name}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the model, the written agent or both for future turns. A running turn, even one waiting or stopping, prevents the change. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description The form key of the session. Needed with the session cookie, not with the bearer token. */
+                    "x-form-key"?: components["parameters"]["FormKey"];
+                };
+                path: {
+                    /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
+                    team: components["parameters"]["Team"];
+                    /** @description Name of the conversation. */
+                    name: components["parameters"]["Name"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description A name listed in models by GET /api/v1/agents. */
+                        model?: string;
+                        /** @description A written agent you may use, as scope/name. Null restores the base agent. A program key cannot switch agents. */
+                        agent?: string | null;
+                    } | unknown | unknown;
+                };
+            };
+            responses: {
+                200: components["responses"]["Changed"];
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["InvalidFormKey"];
+                /** @description unknown_session, unknown_agent */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "unknown_session" | "unknown_agent";
+                        };
+                    };
+                };
+                /** @description turn_running, model_unavailable, other_agent */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "turn_running" | "model_unavailable" | "other_agent";
+                        };
+                    };
+                };
+                413: components["responses"]["TooLarge"];
+                415: components["responses"]["UnsupportedType"];
+                /** @description invalid_body, invalid_session_id */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_body" | "invalid_session_id";
+                        };
+                    };
+                };
+                500: components["responses"]["Failure"];
+                503: components["responses"]["Unavailable"];
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5422,14 +5920,14 @@ export interface paths {
                                 /** @enum {string} */
                                 state: "due" | "sent" | "refused";
                                 conversation?: string;
-                                /** @description Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted. */
+                                /** @description Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone, message_cancelled or not_accepted. */
                                 note?: string;
                                 /**
                                  * @description The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report.
                                  * @enum {string}
                                  */
                                 delivery?: "waiting" | "delivered" | "quiet" | "failed";
-                                /** @description Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked or joined_a_working_turn. */
+                                /** @description Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked, message_cancelled or joined_a_working_turn. */
                                 delivery_note?: string;
                             }[];
                         };
@@ -9350,7 +9848,7 @@ export interface components {
             state: "failed";
             code: string;
         } | null;
-        /** @description A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the original model is unknown or no longer available, start a new conversation (409 model_unavailable). */
+        /** @description A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the current model is unknown or no longer available (409 model_unavailable), choose an offered model in settings. */
         ModelChoice: string;
         /** @description The models that answered in the turn, each once. */
         Models: string[];
@@ -9390,10 +9888,16 @@ export interface components {
             person: string | null;
         };
         Message: {
+            /** @description Stable message identifier. The order in the messages array, not this number, gives conversation order. */
             sequence: number;
             text: string;
+            /** @description True for a recorded correction, false for an unread correction, null otherwise (including cancelled messages). */
             correction_read: boolean | null;
             turn: components["schemas"]["Turn"];
+            /** @description The message can still be cancelled or moved. An unread correction already offered to the engine is not waiting. */
+            waiting: boolean;
+            /** @description The message was cancelled and has no turn. */
+            cancelled: boolean;
         };
         File: {
             id: string;
@@ -9730,7 +10234,16 @@ export interface components {
                 "text/plain": "Bad request: Invalid JSON" | "Bad request: Invalid UTF-8";
             };
         };
-        /** @description other_model: the conversation already has a different model. Start a new conversation to use another one. */
+        /** @description Stored. */
+        Changed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        /** @description other_model: the conversation already has a different model. Use PUT on the conversation’s settings to change it between turns. */
         OtherModel: {
             headers: {
                 [name: string]: unknown;
@@ -9849,6 +10362,8 @@ export interface components {
     parameters: {
         /** @description Name of the conversation. */
         Name: string;
+        /** @description The sequence returned when the message was sent. */
+        Sequence: number;
         /** @description Name of a team of the person. Any other is answered 404 like an unknown conversation. */
         Team: string;
         /** @description Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404. */

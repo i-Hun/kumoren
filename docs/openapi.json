@@ -145,7 +145,7 @@
         "summary": "Send a message. The first one opens the conversation.",
         "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
         "parameters": [{"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/IdempotencyKey"}, {"$ref": "#/components/parameters/FormKey"}],
-        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 32000, "description": "No null character. Only whitespace needs a file. The lines of the files count towards the length."}, "files": {"type": "array", "items": {"type": "string"}, "description": "Ids of up to 10 files of this conversation. The stored text gets a line for each."}, "agent": {"type": ["string", "null"], "description": "The agent that answers in this conversation from its next turn on, as scope/name. A conversation has one for good."}, "model": {"$ref": "#/components/schemas/ModelChoice"}}}}}},
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 32000, "description": "No null character. Only whitespace needs a file. The lines of the files count towards the length."}, "files": {"type": "array", "items": {"type": "string"}, "description": "Ids of up to 10 files of this conversation. The stored text gets a line for each."}, "agent": {"type": ["string", "null"], "description": "The written agent for future turns, as scope/name. To replace a chosen agent, use PUT on the conversation’s settings."}, "model": {"$ref": "#/components/schemas/ModelChoice"}}}}}},
         "responses": {
           "202": {"description": "Stored.", "content": {"application/json": {"schema": {"type": "object", "required": ["sequence", "replayed"], "properties": {"sequence": {"type": "integer"}, "replayed": {"type": "boolean"}}, "additionalProperties": false}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -168,7 +168,7 @@
         "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
         "parameters": [{"$ref": "#/components/parameters/Name"}],
         "responses": {
-          "200": {"description": "Messages, model and cost.", "content": {"application/json": {"schema": {"type": "object", "required": ["session_id", "agent", "model", "messages", "cost"], "properties": {"session_id": {"type": "string"}, "agent": {"type": ["string", "null"], "description": "The agent that people chose, as scope/name."}, "model": {"type": ["string", "null"], "description": "The name fixed for this conversation, even if no longer offered. Null before the first message or if the original model is unknown. With messages and no model, history stays readable but new messages are refused (409 model_unavailable). Start a new conversation instead."}, "messages": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}}, "cost": {"$ref": "#/components/schemas/Cost"}}, "additionalProperties": false}}}},
+          "200": {"description": "Messages, model and cost.", "content": {"application/json": {"schema": {"type": "object", "required": ["session_id", "agent", "model", "messages", "cost"], "properties": {"session_id": {"type": "string"}, "agent": {"type": ["string", "null"], "description": "The agent that people chose, as scope/name."}, "model": {"type": ["string", "null"], "description": "The current model, even if no longer offered. Null before the first message or if the model is unknown. If unavailable, history stays readable but new messages are refused (409 model_unavailable) until you choose an offered model in settings."}, "messages": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}}, "cost": {"$ref": "#/components/schemas/Cost"}}, "additionalProperties": false}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "404": {"description": "unknown_session", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session"]}}, "additionalProperties": false}}}},
           "422": {"description": "invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_session_id"]}}, "additionalProperties": false}}}},
@@ -286,6 +286,65 @@
         }
       }
     },
+    "/api/v1/sessions/{name}/messages/{sequence}": {
+      "delete": {
+        "summary": "Cancel a waiting message. It stays in the conversation but never reaches the agent. Repeating a cancellation changes nothing.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/Sequence"}, {"$ref": "#/components/parameters/FormKey"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_message", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_message"]}}, "additionalProperties": false}}}},
+          "409": {"description": "message_taken", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["message_taken"]}}, "additionalProperties": false}}}},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/sessions/{name}/queue": {
+      "put": {
+        "summary": "Reorder waiting messages. Only the listed messages trade places; their sequence numbers stay the same.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/FormKey"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["sequences"], "properties": {"sequences": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"type": "integer"}, "description": "Message sequences in the desired order. List only waiting corrections or only messages waiting for a new turn. Mixing them returns queue_changed."}}}}}},
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_message", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_message"]}}, "additionalProperties": false}}}},
+          "409": {"description": "message_taken, queue_changed", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["message_taken", "queue_changed"]}}, "additionalProperties": false}}}},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/sessions/{name}/settings": {
+      "put": {
+        "summary": "Change the model, the written agent or both for future turns. A running turn, even one waiting or stopping, prevents the change.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/FormKey"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "anyOf": [{"required": ["model"]}, {"required": ["agent"]}], "properties": {"model": {"type": "string", "description": "A name listed in models by GET /api/v1/agents."}, "agent": {"type": ["string", "null"], "description": "A written agent you may use, as scope/name. Null restores the base agent. A program key cannot switch agents."}}}}}},
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_agent", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_agent"]}}, "additionalProperties": false}}}},
+          "409": {"description": "turn_running, model_unavailable, other_agent", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["turn_running", "model_unavailable", "other_agent"]}}, "additionalProperties": false}}}},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/api/v1/sessions/{name}/turns/{turn_id}/stop": {
       "post": {
         "summary": "Stop a turn. A repeat changes nothing.",
@@ -348,7 +407,7 @@
         "summary": "Ask the agent of a team. Only its members may; the conversation is private to the person.",
         "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
         "parameters": [{"$ref": "#/components/parameters/Team"}, {"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/IdempotencyKey"}, {"$ref": "#/components/parameters/FormKey"}],
-        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 32000, "description": "No null character. Only whitespace needs a file. The lines of the files count towards the length."}, "files": {"type": "array", "items": {"type": "string"}, "description": "Ids of up to 10 files of this conversation. The stored text gets a line for each."}, "agent": {"type": ["string", "null"], "description": "The agent that answers in this conversation from its next turn on, as scope/name. A conversation has one for good."}, "model": {"$ref": "#/components/schemas/ModelChoice"}}}}}},
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 32000, "description": "No null character. Only whitespace needs a file. The lines of the files count towards the length."}, "files": {"type": "array", "items": {"type": "string"}, "description": "Ids of up to 10 files of this conversation. The stored text gets a line for each."}, "agent": {"type": ["string", "null"], "description": "The written agent for future turns, as scope/name. To replace a chosen agent, use PUT on the conversation’s settings."}, "model": {"$ref": "#/components/schemas/ModelChoice"}}}}}},
         "responses": {
           "202": {"description": "Stored.", "content": {"application/json": {"schema": {"type": "object", "required": ["sequence", "replayed"], "properties": {"sequence": {"type": "integer"}, "replayed": {"type": "boolean"}}, "additionalProperties": false}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -371,7 +430,7 @@
         "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
         "parameters": [{"$ref": "#/components/parameters/Team"}, {"$ref": "#/components/parameters/Name"}],
         "responses": {
-          "200": {"description": "Messages, model and cost.", "content": {"application/json": {"schema": {"type": "object", "required": ["session_id", "agent", "model", "messages", "cost"], "properties": {"session_id": {"type": "string"}, "agent": {"type": ["string", "null"], "description": "The agent that people chose, as scope/name."}, "model": {"type": ["string", "null"], "description": "The name fixed for this conversation, even if no longer offered. Null before the first message or if the original model is unknown. With messages and no model, history stays readable but new messages are refused (409 model_unavailable). Start a new conversation instead."}, "messages": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}}, "cost": {"$ref": "#/components/schemas/Cost"}}, "additionalProperties": false}}}},
+          "200": {"description": "Messages, model and cost.", "content": {"application/json": {"schema": {"type": "object", "required": ["session_id", "agent", "model", "messages", "cost"], "properties": {"session_id": {"type": "string"}, "agent": {"type": ["string", "null"], "description": "The agent that people chose, as scope/name."}, "model": {"type": ["string", "null"], "description": "The current model, even if no longer offered. Null before the first message or if the model is unknown. If unavailable, history stays readable but new messages are refused (409 model_unavailable) until you choose an offered model in settings."}, "messages": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}}, "cost": {"$ref": "#/components/schemas/Cost"}}, "additionalProperties": false}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "404": {"description": "unknown_session", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session"]}}, "additionalProperties": false}}}},
           "422": {"description": "invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_session_id"]}}, "additionalProperties": false}}}},
@@ -484,6 +543,65 @@
           "403": {"$ref": "#/components/responses/InvalidFormKey"},
           "404": {"description": "unknown_session, unknown_file", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_file"]}}, "additionalProperties": false}}}},
           "422": {"description": "invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/teams/{team}/sessions/{name}/messages/{sequence}": {
+      "delete": {
+        "summary": "Cancel a waiting message. It stays in the conversation but never reaches the agent. Repeating a cancellation changes nothing.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Team"}, {"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/Sequence"}, {"$ref": "#/components/parameters/FormKey"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_message", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_message"]}}, "additionalProperties": false}}}},
+          "409": {"description": "message_taken", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["message_taken"]}}, "additionalProperties": false}}}},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/teams/{team}/sessions/{name}/queue": {
+      "put": {
+        "summary": "Reorder waiting messages. Only the listed messages trade places; their sequence numbers stay the same.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Team"}, {"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/FormKey"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "required": ["sequences"], "properties": {"sequences": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"type": "integer"}, "description": "Message sequences in the desired order. List only waiting corrections or only messages waiting for a new turn. Mixing them returns queue_changed."}}}}}},
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_message", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_message"]}}, "additionalProperties": false}}}},
+          "409": {"description": "message_taken, queue_changed", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["message_taken", "queue_changed"]}}, "additionalProperties": false}}}},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
+          "500": {"$ref": "#/components/responses/Failure"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/api/v1/teams/{team}/sessions/{name}/settings": {
+      "put": {
+        "summary": "Change the model, the written agent or both for future turns. A running turn, even one waiting or stopping, prevents the change.",
+        "security": [{"bearer": []}, {"session": []}, {"localSession": []}, {"programKey": []}],
+        "parameters": [{"$ref": "#/components/parameters/Team"}, {"$ref": "#/components/parameters/Name"}, {"$ref": "#/components/parameters/FormKey"}],
+        "requestBody": {"required": true, "x-max-body-bytes": 200000, "content": {"application/json": {"schema": {"type": "object", "anyOf": [{"required": ["model"]}, {"required": ["agent"]}], "properties": {"model": {"type": "string", "description": "A name listed in models by GET /api/v1/agents."}, "agent": {"type": ["string", "null"], "description": "A written agent you may use, as scope/name. Null restores the base agent. A program key cannot switch agents."}}}}}},
+        "responses": {
+          "200": {"$ref": "#/components/responses/Changed"},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/InvalidFormKey"},
+          "404": {"description": "unknown_session, unknown_agent", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_session", "unknown_agent"]}}, "additionalProperties": false}}}},
+          "409": {"description": "turn_running, model_unavailable, other_agent", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["turn_running", "model_unavailable", "other_agent"]}}, "additionalProperties": false}}}},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/UnsupportedType"},
+          "422": {"description": "invalid_body, invalid_session_id", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["invalid_body", "invalid_session_id"]}}, "additionalProperties": false}}}},
           "500": {"$ref": "#/components/responses/Failure"},
           "503": {"$ref": "#/components/responses/Unavailable"}
         }
@@ -831,7 +949,7 @@
         "summary": "The newest runs of a trigger, at most 100, of the last 30 days.",
         "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "The id of a trigger."}],
         "responses": {
-          "200": {"description": "The runs.", "content": {"application/json": {"schema": {"type": "object", "required": ["runs"], "properties": {"runs": {"type": "array", "items": {"type": "object", "required": ["planned_at", "state"], "properties": {"planned_at": {"type": "string"}, "state": {"type": "string", "enum": ["due", "sent", "refused"]}, "conversation": {"type": "string"}, "note": {"type": "string", "description": "Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone or not_accepted."}, "delivery": {"type": "string", "enum": ["waiting", "delivered", "quiet", "failed"], "description": "The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report."}, "delivery_note": {"type": "string", "description": "Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked or joined_a_working_turn."}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
+          "200": {"description": "The runs.", "content": {"application/json": {"schema": {"type": "object", "required": ["runs"], "properties": {"runs": {"type": "array", "items": {"type": "object", "required": ["planned_at", "state"], "properties": {"planned_at": {"type": "string"}, "state": {"type": "string", "enum": ["due", "sent", "refused"]}, "conversation": {"type": "string"}, "note": {"type": "string", "description": "Why it was not sent: stopped, no_answer, person_disabled, not_allowed_while_away, person_not_allowed, not_in_team, no_sandbox, conversation_gone, message_cancelled or not_accepted."}, "delivery": {"type": "string", "enum": ["waiting", "delivered", "quiet", "failed"], "description": "The way of the result to the chat; absent when it stays in the conversation. quiet: there was nothing to report."}, "delivery_note": {"type": "string", "description": "Why it is not there: not_sent, waits_for_you, no_chat, chat_not_linked, message_cancelled or joined_a_working_turn."}}, "additionalProperties": false}}}, "additionalProperties": false}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "404": {"description": "unknown_trigger", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_trigger"]}}, "additionalProperties": false}}}},
           "500": {"$ref": "#/components/responses/Failure"},
@@ -2371,6 +2489,7 @@
     },
     "parameters": {
       "Name": {"name": "name", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "description": "Name of the conversation."},
+      "Sequence": {"name": "sequence", "in": "path", "required": true, "schema": {"type": "integer"}, "description": "The sequence returned when the message was sent."},
       "Team": {"name": "team", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z0-9-]{1,63}$"}, "description": "Name of a team of the person. Any other is answered 404 like an unknown conversation."},
       "ManagedTeam": {"name": "team", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z0-9-]{1,63}$"}, "description": "Name of an existing team. Installation administrators can read and change its sandbox host list without team membership. Team leads can read it. Unknown teams and unauthorized access return 404."},
       "TaskId": {"name": "task", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}},
@@ -2392,7 +2511,8 @@
     },
     "responses": {
       "BadRequest": {"description": "The body is not UTF-8 JSON.", "content": {"text/plain": {"schema": {"type": "string", "enum": ["Bad request: Invalid JSON", "Bad request: Invalid UTF-8"]}}}},
-      "OtherModel": {"description": "other_model: the conversation already has a different model. Start a new conversation to use another one.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["other_model"]}}, "additionalProperties": false}}}},
+      "Changed": {"description": "Stored.", "content": {"application/json": {"schema": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+      "OtherModel": {"description": "other_model: the conversation already has a different model. Use PUT on the conversation’s settings to change it between turns.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["other_model"]}}, "additionalProperties": false}}}},
       "Unauthorized": {"description": "unauthorized, key_expired, key_revoked, person_not_active, not_for_keys", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unauthorized", "key_expired", "key_revoked", "person_not_active", "not_for_keys"]}}, "additionalProperties": false}}}},
       "HostListHidden": {"description": "Unknown team or not an administrator.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["unknown_team"]}}, "additionalProperties": false}}}},
       "HostListConflict": {"description": "No explicit list or the event does not identify this denied host.", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string", "enum": ["host_list_conflict"]}}, "additionalProperties": false}}}},
@@ -2441,11 +2561,11 @@
       "ConversationStep": {"type": "object", "required": ["kind", "tool", "text"], "properties": {"kind": {"type": "string", "enum": ["approval", "question", "tool", "model", "paused", "stopping"]}, "tool": {"type": ["string", "null"], "description": "Of an approval and of a tool call."}, "text": {"type": ["string", "null"], "description": "Of a question, at most 200 characters."}}, "additionalProperties": false},
       "Question": {"type": "object", "required": ["id", "text", "options", "default", "expires_at"], "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}, "default": {"type": "string", "description": "The option that the agent takes without an answer."}, "expires_at": {"type": "string", "description": "RFC 3339, UTC"}}, "additionalProperties": false},
       "Turn": {"oneOf": [{"type": "object", "required": ["turn_id", "cost", "models", "steps", "state"], "properties": {"turn_id": {"type": "string"}, "cost": {"$ref": "#/components/schemas/Cost"}, "models": {"$ref": "#/components/schemas/Models"}, "steps": {"$ref": "#/components/schemas/Steps"}, "state": {"type": "string", "enum": ["running", "stopping", "stopped"]}}, "additionalProperties": false}, {"type": "object", "required": ["turn_id", "cost", "models", "steps", "state"], "properties": {"turn_id": {"type": "string"}, "cost": {"$ref": "#/components/schemas/Cost"}, "models": {"$ref": "#/components/schemas/Models"}, "steps": {"$ref": "#/components/schemas/Steps"}, "state": {"type": "string", "enum": ["waiting"]}, "approval": {"$ref": "#/components/schemas/Approval"}, "question": {"$ref": "#/components/schemas/Question"}, "looks_again_at": {"type": "string", "description": "RFC 3339, UTC. When the plan of the turn looks again. The person has nothing to do."}}, "additionalProperties": false}, {"type": "object", "required": ["turn_id", "cost", "models", "steps", "state", "answer", "private_draft"], "properties": {"turn_id": {"type": "string"}, "cost": {"$ref": "#/components/schemas/Cost"}, "models": {"$ref": "#/components/schemas/Models"}, "steps": {"$ref": "#/components/schemas/Steps"}, "state": {"type": "string", "enum": ["done"]}, "answer": {"type": "string"}, "private_draft": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["turn_id", "cost", "models", "steps", "state", "code"], "properties": {"turn_id": {"type": "string"}, "cost": {"$ref": "#/components/schemas/Cost"}, "models": {"$ref": "#/components/schemas/Models"}, "steps": {"$ref": "#/components/schemas/Steps"}, "state": {"type": "string", "enum": ["failed"]}, "code": {"type": "string"}}, "additionalProperties": false}, {"type": "null"}]},
-      "ModelChoice": {"type": "string", "description": "A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the original model is unknown or no longer available, start a new conversation (409 model_unavailable)."},
+      "ModelChoice": {"type": "string", "description": "A name listed in models by GET /api/v1/agents. When more than one model is offered, the first message must name one for every caller, including session cookies, bearer tokens and program keys (409 model_not_selected). If only one is offered it may be omitted. Later messages may omit the model or repeat the same name. A different name is refused (412 other_model). If the current model is unknown or no longer available (409 model_unavailable), choose an offered model in settings."},
       "Models": {"type": "array", "description": "The models that answered in the turn, each once.", "items": {"type": "string"}},
       "Steps": {"type": "array", "description": "What the agent did, in order. A long text is cut and says so.", "items": {"$ref": "#/components/schemas/Step"}},
       "Step": {"oneOf": [{"type": "object", "required": ["kind", "model", "outcome"], "properties": {"kind": {"type": "string", "enum": ["model_call"]}, "model": {"type": "string"}, "outcome": {"type": "string", "enum": ["answered", "not_yet", "unknown", "not_sent"]}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name", "arguments", "outcome", "result"], "properties": {"kind": {"type": "string", "enum": ["tool_call"]}, "name": {"type": "string"}, "arguments": {"type": "string"}, "outcome": {"type": "string", "enum": ["returned", "started", "not_yet", "held", "unknown", "none"]}, "result": {"type": ["string", "null"]}, "suggestion": {"type": "object", "description": "A skill that the agent offers. Nothing of it is saved; a person keeps it with the requests about skills.", "required": ["name", "description", "skill_md"], "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "skill_md": {"type": "string", "description": "SKILL.md, not cut."}}, "additionalProperties": false}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "name"], "properties": {"kind": {"type": "string", "enum": ["document_read"]}, "name": {"type": "string"}}, "additionalProperties": false}, {"type": "object", "required": ["kind", "event", "tool", "person"], "properties": {"kind": {"type": "string", "enum": ["approval"]}, "event": {"type": "string", "enum": ["asked", "approved", "denied", "used", "cancelled"]}, "tool": {"type": "string"}, "person": {"type": ["string", "null"]}}, "additionalProperties": false}]},
-      "Message": {"type": "object", "required": ["sequence", "text", "correction_read", "turn"], "properties": {"sequence": {"type": "integer"}, "text": {"type": "string"}, "correction_read": {"type": ["boolean", "null"]}, "turn": {"$ref": "#/components/schemas/Turn"}}, "additionalProperties": false},
+      "Message": {"type": "object", "required": ["sequence", "text", "waiting", "cancelled", "correction_read", "turn"], "properties": {"sequence": {"type": "integer", "description": "Stable message identifier. The order in the messages array, not this number, gives conversation order."}, "text": {"type": "string"}, "correction_read": {"type": ["boolean", "null"], "description": "True for a recorded correction, false for an unread correction, null otherwise (including cancelled messages)."}, "turn": {"$ref": "#/components/schemas/Turn"}, "waiting": {"type": "boolean", "description": "The message can still be cancelled or moved. An unread correction already offered to the engine is not waiting."}, "cancelled": {"type": "boolean", "description": "The message was cancelled and has no turn."}}, "additionalProperties": false},
       "File": {"type": "object", "required": ["id", "name", "bytes", "turn_id"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "bytes": {"type": "integer"}, "turn_id": {"type": ["string", "null"], "description": "The turn whose agent gave the file. Null when the person attached it."}}, "additionalProperties": false},
       "TurnEvent": {"type": "object", "required": ["sequence", "turn_id", "kind", "facts", "created_at"], "properties": {"sequence": {"type": "integer"}, "turn_id": {"type": "string"}, "kind": {"type": "string"}, "facts": {"type": "object", "description": "Numbers and codes by name, by kind of the event."}, "created_at": {"type": "string", "description": "RFC 3339, UTC"}, "text": {"type": ["string", "null"], "description": "Only of a part of a reply; null when the text was deleted."}}, "additionalProperties": false},
       "BoardTask": {"type": "object", "required": ["id", "title", "status", "assignee", "assignment", "revision", "waits_for", "block"], "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "status": {"type": "string", "enum": ["todo", "ready", "running", "blocked", "review", "done", "cancelled"]}, "assignee": {"type": ["string", "null"], "description": "\"agent\", a person or nobody."}, "assignment": {"type": "integer", "description": "How many times the assignee changed."}, "revision": {"type": "integer", "description": "The number of the latest attempt."}, "waits_for_person": {"type": "boolean", "description": "In the board list and the read of one task: the agent of the task waits for an approval or an answer."}, "asks": {"type": ["string", "null"], "enum": ["approval", "question", null], "description": "With waits_for_person: what the agent asks."}, "waits_for": {"type": "array", "items": {"type": "string"}}, "block": {"oneOf": [{"type": "object", "required": ["reason", "note"], "properties": {"reason": {"type": "string", "enum": ["needs_input", "no_access", "transient"]}, "note": {"type": "string"}}, "additionalProperties": false}, {"type": "null"}]}}, "additionalProperties": false},

@@ -92,9 +92,14 @@ pub fn check(limits: Limits) -> Result(Nil, domain.Invalid) {
   }
 }
 
+/// Compare positions in the copy, but report the signed id in the request key.
+type Cut {
+  Cut(position: Int, through: Int)
+}
+
 type Offer {
   Offer(
-    through: Int,
+    through: Cut,
     /// The tokens after the cut.
     tail: Int,
     /// The tokens that the summary takes out of the copy.
@@ -172,7 +177,6 @@ fn plan_copy(
   let limit = limits.input_tokens
   let past_tokens = weights.tokens(_, limits.image_tokens, weight.past)
   let turn_tokens = weights.tokens(_, limits.image_tokens, weight.turn)
-  let questions = verbatim.asked(exchanges)
   let pairs = working_copy.exchanges(exchanges)
   let earlier =
     list.map(said, fn(text) { Line(0, User(text)) }) |> verbatim.by_person
@@ -208,8 +212,10 @@ fn plan_copy(
     let lines = list.flatten([rules, past, task, copy.rest])
     Fits(list.map(lines, fn(line) { line.message }), total)
   })
-  let local = domain.safe_cuts(events)
-  let cuts = list.map(exchanges, fn(exchange) { exchange.0 })
+  let local = list.map(domain.safe_cuts(events), fn(id) { Cut(id, id) })
+  let cuts =
+    list.index_map(exchanges, fn(exchange, i) { Cut(i + 1, 0 - exchange.0) })
+  let questions = verbatim.by_person(pairs)
   // The tokens of the messages that stay beside a summary through `cut`.
   let stays_past = fn(cut) {
     list.append(earlier, verbatim.through(questions, cut))
@@ -238,7 +244,7 @@ fn plan_copy(
       none,
     )
   case session {
-    Ok(#(cut, bytes)) -> summarize(past, none, cut, 0 - cut, bytes)
+    Ok(#(cut, bytes)) -> summarize(past, none, cut, bytes)
     Error(NoCut) | Error(NothingFits) -> {
       use <- bool.guard(local == [], TooLarge(total, limit))
       let edits =
@@ -256,7 +262,7 @@ fn plan_copy(
           edits,
         )
       case turn {
-        Ok(#(cut, bytes)) -> summarize(copy.rest, edits, cut, cut, bytes)
+        Ok(#(cut, bytes)) -> summarize(copy.rest, edits, cut, bytes)
         Error(NoCut) | Error(NothingFits) -> TooLarge(total, limit)
       }
     }
@@ -266,13 +272,12 @@ fn plan_copy(
 fn summarize(
   lines: List(Line),
   edits: working_copy.SummaryEdits,
-  cut: Int,
-  through: Int,
+  cut: Cut,
   bytes: Int,
 ) -> Plan {
   Summarize(
-    through:,
-    source: working_copy.summary_source(lines, edits, cut),
+    through: cut.through,
+    source: working_copy.summary_source(lines, edits, cut.position),
     summary_tokens: bytes / summary_bytes_per_token,
     summary_bytes: bytes,
   )
@@ -280,14 +285,14 @@ fn summarize(
 
 fn minimum(
   lines: List(Line),
-  cuts: List(Int),
+  cuts: List(Cut),
   size: Int,
   stays: fn(Int) -> Int,
   tokens: fn(List(Line)) -> Int,
 ) -> Int {
   case list.last(cuts) {
     Error(Nil) -> size
-    Ok(cut) ->
+    Ok(Cut(cut, _)) ->
       int.min(
         size,
         size.estimate(User(working_copy.summary_prefix))
@@ -308,7 +313,7 @@ type NoSummary {
 
 fn compact(
   lines: List(Line),
-  cuts: List(Int),
+  cuts: List(Cut),
   opening: Int,
   size: Int,
   limit: Int,
@@ -316,7 +321,7 @@ fn compact(
   tokens: fn(List(Line)) -> Int,
   weight: fn(Line) -> Int,
   edits: working_copy.SummaryEdits,
-) -> Result(#(Int, Int), NoSummary) {
+) -> Result(#(Cut, Int), NoSummary) {
   use <- bool.guard(cuts == [], Error(NoCut))
   // The summary message is the prefix, the text of the reserved size and the
   // room around the message.
@@ -326,13 +331,14 @@ fn compact(
   let #(offers, _, _, _, _) =
     list.fold(cuts, #([], lines, 0, 0, edits), fn(state, cut) {
       let #(offers, remaining, source, asked, edits) = state
+      let position = cut.position
       let #(batch, remaining) =
-        list.split_while(remaining, fn(line) { line.sequence <= cut })
+        list.split_while(remaining, fn(line) { line.sequence <= position })
       let source = source + tokens(batch)
-      let #(extra, edits) = working_copy.advance(edits, batch, cut)
+      let #(extra, edits) = working_copy.advance(edits, batch, position)
       let asked =
         list.fold(batch, asked + extra, fn(cost, line) { cost + weight(line) })
-      let beside = stays(cut)
+      let beside = stays(position)
       let tail = size - source
       let offer =
         Offer(

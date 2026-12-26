@@ -7,8 +7,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import hub/context.{type Context}
 import hub/reply
-import sessions
+import storage
 import triggers
+import turn_sessions
 import wisp.{type Response}
 
 /// The longest that a script may run.
@@ -23,7 +24,7 @@ pub fn of_claim(
   next: fn(List(#(String, Json))) -> Response,
 ) -> Response {
   case script(context, session_id, turn_id) {
-    Error(Unread) -> reply.problem("try_again", 503)
+    Error(_) -> reply.problem("try_again", 503)
     Ok(None) -> next([])
     Ok(Some(script)) ->
       next([
@@ -38,31 +39,21 @@ pub fn of_claim(
   }
 }
 
-/// The store gave no answer.
-type Unread {
-  Unread
-}
-
 fn script(
   context: Context,
   session_id: String,
   turn_id: String,
-) -> Result(Option(String), Unread) {
-  use of_session <- result.try(
-    triggers.scripts(context.db, session_id) |> result.replace_error(Unread),
-  )
-  case of_session {
+) -> Result(Option(String), storage.Failure) {
+  use scripts <- result.try(triggers.scripts(context.db, session_id))
+  case scripts {
     [] -> Ok(None)
     _ -> {
-      use entries <- result.map(
-        sessions.read_session(context.turns, session_id:)
-        |> result.replace_error(Unread),
-      )
-      list.find(entries, fn(entry) {
-        option.map(entry.turn, fn(turn) { turn.turn_id }) == Some(turn_id)
-      })
-      |> result.try(fn(entry) { list.key_find(of_session, entry.text) })
-      |> option.from_result
+      use request <- result.map(turn_sessions.message(
+        context.db,
+        session_id,
+        turn_id,
+      ))
+      list.key_find(scripts, request) |> option.from_result
     }
   }
 }

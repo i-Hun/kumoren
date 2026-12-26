@@ -102,11 +102,13 @@ describe('the conversation', () => {
     expect(reads()).toBe(3)
   })
 
-  it('sends a message again with the same key after a lost answer', async () => {
+  it('retries a follow-up without pinning the model another tab changed', async () => {
+    const original = conversation(done('Hi'))
     const { chat, hub } = start({
-      [read]: [json(conversation(done('Hi')))],
+      [read]: [json(original), json({ ...original, model: 'm-2' })],
       [send]: [noAnswer, refused('try_again', 503), accepted],
     })
+    chat.agents!.models.push('m-2')
     await chat.open(one)
     expect(await chat.send(one, 'Hello')).toBe(false)
     expect(chat.actionProblem).toContain('It is not known')
@@ -121,7 +123,7 @@ describe('the conversation', () => {
     // Confirmed: the same words again are a new message.
     expect(keys[3]).not.toBe(keys[0])
     expect(sent.map(({ headers }) => headers.get('x-form-key'))).toEqual(Array(4).fill('key-1'))
-    expect(sent[0]?.body).toEqual({ text: 'Hello', model: 'm-1' })
+    expect(sent.map(({ body }) => body)).toEqual(Array(4).fill({ text: 'Hello' }))
   })
 
   it('keeps the key of a lost message over a message to another conversation', async () => {
@@ -247,6 +249,21 @@ describe('the conversation', () => {
     expect(await chat.send(one, 'Hello')).toBe(true)
     const sent = hub.to('POST', '/api/v1/sessions/one/messages')
     expect(sent.map(({ headers }) => headers.get('x-form-key'))).toEqual(['key-1', 'key-2'])
+  })
+
+  it('reloads when the agent takes a message before cancellation', async () => {
+    const { chat, hub } = start({
+      [read]: [json(conversation(null)), json(conversation(done('Taken')))],
+      'DELETE /api/v1/sessions/one/messages/1': [refused('message_taken', 409)],
+    })
+    await chat.open(one)
+    await chat.cancel(1)
+
+    expect(hub.to('DELETE', '/api/v1/sessions/one/messages/1')[0]?.headers.get('x-form-key')).toBe(
+      'key-1',
+    )
+    expect(chat.actionProblem).toContain('already took')
+    expect(chat.conversation?.messages[0]?.turn?.state).toBe('done')
   })
 
   it('shows a stop only when the hub says so', async () => {

@@ -29,6 +29,8 @@ pub type Acknowledgement {
 pub type Inbox {
   Inbox(
     pending: fn() -> Result(Corrections, storage.Failure),
+    /// Protect the pending batch only when the poll actually returns it.
+    offer: fn() -> Result(Nil, storage.Failure),
     acknowledge: fn(String, Corrections, JournalWrite) ->
       Result(Acknowledgement, storage.Failure),
   )
@@ -43,6 +45,11 @@ pub fn locked(tx: pog.Connection, turn_id: String) -> Inbox {
         |> result.map_error(storage.failure),
       )
       list.map(rows.rows, fn(row) { #(row.sequence, row.body) })
+    },
+    offer: fn() {
+      sql.offer_corrections(tx, turn_id)
+      |> result.map_error(storage.failure)
+      |> result.replace(Nil)
     },
     acknowledge: fn(key, messages, write) {
       case write, list.last(messages) {

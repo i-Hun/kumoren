@@ -32,16 +32,18 @@ pub type WorkingCopy {
 pub const summary_prefix = "Summary of the earlier work:\n"
 
 /// A session cut covers the opening, every correction and the checked answer
-/// of an exchange together.
+/// of an exchange together. Queue order, not the receipt, gives its position.
 pub fn exchanges(past: List(#(Int, List(String), String))) -> List(Line) {
-  list.flat_map(past, fn(exchange) {
-    let #(sequence, asked, answer) = exchange
+  list.index_map(past, fn(exchange, index) {
+    let #(_, asked, answer) = exchange
+    let sequence = index + 1
     list.fold_right(
       asked,
       [Line(sequence, ModelReply(answer, "", []))],
       fn(lines, text) { [Line(sequence, User(text)), ..lines] },
     )
   })
+  |> list.flatten
 }
 
 /// What the person wrote after the opening, in order.

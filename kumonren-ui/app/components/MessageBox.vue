@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Address, Turn } from '~/types/chat'
 import { pathOf } from '~/utils/conversationApi'
+import { modelUnavailable } from '~/utils/outcome'
 
 const {
   address,
@@ -31,16 +32,13 @@ const conflicts = {
     'This conversation already uses another model. Check it before sending your draft again.',
   removed:
     'This model is unavailable. Your message may already have arrived. Check before sending again.',
-  refused: 'The hub cannot use this model. Start a new conversation to use another one.',
+  refused: 'The hub cannot use this model. Check the conversation before sending again.',
 }
 const readOnly = computed(() => {
   if (choosing.value || !chat.conversation) return null
   const fixed = chat.conversation.model
-  if (fixed === null) {
-    return 'The original model is unknown. You can read this conversation but cannot send more messages.'
-  }
-  if (chat.agents && !chat.agents.models.includes(fixed))
-    return 'This model is no longer available.'
+  if (fixed === null) return 'Choose a model to continue this conversation.'
+  if (chat.agents && !chat.agents.models.includes(fixed)) return modelUnavailable
   return null
 })
 const model = computed(() =>
@@ -50,16 +48,25 @@ const removed = computed(
   () =>
     choosing.value && chat.agents && chat.choices.has(pathOf(address)) && model.value === undefined,
 )
+const showModel = computed(
+  () =>
+    !conflict.value &&
+    (choosing.value || chat.conversation) &&
+    chat.agents &&
+    (chat.agents.models.length > 1 || removed.value || readOnly.value),
+)
 const problem = computed(() =>
   removed.value
     ? 'The chosen model is no longer available. Choose another model to send this message.'
-    : chat.actionProblem,
+    : (chat.actionProblem ?? readOnly.value),
 )
 const files = computed(() => chat.attached[pathOf(address)] ?? [])
 const empty = computed(() => text.value.trim() === '' && files.value.length === 0)
 const picker = useTemplateRef<HTMLInputElement>('picker')
+const written = useTemplateRef('written')
 
 function chooseModel(name: string) {
+  if (!choosing.value) return chat.changeModel(name)
   if (removed.value) chat.actionProblem = null
   chat.choices.set(pathOf(address), name)
 }
@@ -100,7 +107,8 @@ async function send() {
 <template>
   <div>
     <ErrorNote
-      v-if="chat.agentsProblem && choosing"
+      v-if="chat.agentsProblem"
+      :quiet="!choosing"
       class="mb-3"
       title="Could not load the models"
       :text="chat.agentsProblem"
@@ -114,12 +122,6 @@ async function send() {
         { label: 'Check conversation', to: pathOf(address) },
         { label: 'Start a new conversation', onClick: chat.startNew },
       ]"
-    />
-    <ErrorNote
-      v-else-if="readOnly"
-      class="mb-3"
-      :text="readOnly"
-      :actions="[{ label: 'Start a new conversation', to: '/' }]"
     />
     <ErrorNote v-else-if="problem" class="mb-3" :text="problem" />
     <ErrorNote v-if="dictationProblem" class="mb-3" :text="dictationProblem" />
@@ -174,9 +176,14 @@ async function send() {
           <template v-if="dictating === 'recording'">Recording, press to finish</template>
         </UButton>
         <slot />
-        <WrittenAgentChoice v-if="draft !== undefined" :address="address" />
+        <WrittenAgentChoice
+          v-if="draft !== undefined || chat.conversation?.messages.length"
+          ref="written"
+          :address="address"
+          :started="!choosing"
+        />
         <USelect
-          v-if="choosing && !conflict && chat.agents && (chat.agents.models.length > 1 || removed)"
+          v-if="showModel && chat.agents"
           :model-value="model"
           :items="chat.agents.models"
           aria-label="Model"
@@ -185,9 +192,12 @@ async function send() {
           variant="ghost"
           color="neutral"
           class="max-w-full min-w-0"
-          :disabled="chat.busy !== null"
+          :disabled="chat.busy !== null || !!turn"
           @update:model-value="chooseModel"
         />
+        <span v-if="turn && (showModel || written?.available)" class="text-sm text-muted">
+          Change settings after this turn.
+        </span>
         <div class="ml-auto flex items-center gap-2.5">
           <UButton
             v-if="turn && canStop"

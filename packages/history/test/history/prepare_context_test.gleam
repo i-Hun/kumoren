@@ -17,6 +17,17 @@ pub fn the_context_fits_test() -> Nil {
   Nil
 }
 
+pub fn a_session_cut_follows_exchange_order_but_reports_the_original_sequence_test() -> Nil {
+  let store = support.holding(support.numbered([Said(User("task"))]))
+  let answer = string.repeat("x", 650)
+  let first = #(7, ["first"], answer)
+  let next = #(2, ["next"], answer)
+  let assert Ok(Summarize(through:, source:, ..)) =
+    handler.handle(store, Command(..command, exchanges: [first, next]))
+  assert through == -7
+  assert source == [User("first"), ModelReply(answer, "", [])]
+}
+
 pub fn an_overflow_is_an_outcome_test() -> Nil {
   let large = Said(User(string.repeat("x", 9000)))
   let assert Ok(TooLarge(limit: 1000, ..)) =

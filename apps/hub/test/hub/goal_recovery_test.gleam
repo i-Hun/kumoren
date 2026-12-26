@@ -16,6 +16,7 @@ import hub/team_board_support.{type World, World} as board
 import models
 import people
 import rights
+import session_queue
 import sessions
 import tasks
 
@@ -89,6 +90,48 @@ pub fn a_cycle_message_that_a_turn_absorbed_is_sent_again_test() -> Nil {
   goal.finish(world, turn, "Fixed", goal.exited(0, "green"))
   goal.pass(world)
   assert board.status(world, id) == "review"
+}
+
+pub fn a_cancelled_cycle_is_not_sent_again_test() -> Nil {
+  use world <- board.with_world
+  let #(id, criterion) = goal.started(world, [goal.command()])
+  let name = conversation(world, id)
+  let assert Ok(session) =
+    world.context.conversations.find_team(
+      people.local_user.id,
+      world.team,
+      name,
+    )
+  let during = support.fresh("Meanwhile")
+  let talked =
+    accepting(world, fn(accept, session, key, text, sandbox) {
+      case string.contains(text, again) {
+        True -> {
+          let assert Ok(_) = accept(session, key <> "-s", during, sandbox)
+          let assert Ok(sent) = accept(session, key, text, sandbox)
+          assert session_queue.cancel(world.db, session, sent.sequence)
+            == Ok(Nil)
+          Ok(sent)
+        }
+        False -> accept(session, key, text, sandbox)
+      }
+    })
+  let #(turn, _) = goal.take(world, criterion)
+  goal.finish(world, turn, "Done", goal.exited(1, "red"))
+  goal.pass(talked)
+  let #(theirs, _) = goal.take(world, during)
+  goal.finish(world, theirs, "Noted", [])
+  goal.pass(world)
+  assert board.status(world, id) == "blocked"
+  assert string.contains(goal.reason(world, id), "cancelled")
+  let assert Ok([_, _, cancelled]) =
+    sessions.read_session(world.context.turns, session)
+  // The same words written by a member are not a retry of the cycle.
+  board.say(world, name, cancelled.text)
+  let #(copy, _) = goal.take(world, criterion)
+  let assert #(200, claim) = support.claim(world.context, copy.claim_key)
+  assert !string.contains(claim, "\"check\":")
+  goal.finish(world, copy, "Noted", [])
 }
 
 pub fn a_half_done_deferred_start_is_finished_test() -> Nil {

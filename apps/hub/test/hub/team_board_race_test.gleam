@@ -9,14 +9,18 @@ import gleam/option
 import gleam/string
 import hub/action_log_support as log
 import hub/context.{Context}
+import hub/goal_support as goal
 import hub/openapi_broken as broken
+import hub/split_guard
 import hub/support
 import hub/team_board/settle
 import hub/team_board/shared
 import hub/team_board_support.{type World, World} as board
 import people
 import rights
+import session_queue
 import sessions
+import task_goals
 import tasks
 
 pub fn links_make_no_cycle_test() -> Nil {
@@ -161,6 +165,92 @@ pub fn a_stop_during_a_start_leaves_no_live_turn_test() -> Nil {
 }
 
 const used = #(409, "{\"error\":\"task_conversation_used\"}")
+
+pub fn a_message_moved_ahead_of_the_opening_is_not_the_card_turn_test() -> Nil {
+  use world <- board.with_world
+  let assert #(200, created) =
+    goal.create(world, support.fresh("Criterion"), [goal.command()])
+  let id = board.text(created, ["task", "id"])
+  let store = sessions.postgres(world.db)
+  // The start lost its receipt while the opening was still waiting.
+  let interrupted = fn(session, key, text, sandbox) {
+    let assert Ok(_) =
+      sessions.accept_message(store, session, key, text, sandbox)
+    let assert Ok(_) = sessions.bind_model(world.db, session, support.model)
+    Error(sessions.TryAgain)
+  }
+  let racing =
+    World(
+      ..world,
+      context: Context(..world.context, accept_message: interrupted),
+    )
+  let assert #(503, _) = board.act(racing, id, "start", board.at(0))
+  let person = people.local_user.id
+  let name = shared.conversation_name(1, id)
+  let assert Ok(session) =
+    world.context.conversations.find_team(person, world.team, name)
+  let assert Ok(_) =
+    sessions.accept_message(
+      store,
+      session,
+      "mine",
+      "My work",
+      sessions.per_turn_sandbox,
+    )
+  assert session_queue.reorder(world.db, session, [2, 1]) == Ok(Nil)
+
+  goal.pass(world)
+  let assert Ok(option.Some(#(_, option.Some(sequence)))) =
+    task_goals.latest_in(shared.goals(world.context), session)
+  assert sequence == 1
+  let assert #(200, _) = board.act(world, id, "start", board.at(0))
+  let team = shared.new(world.context, world.team, audit.Engine)
+  assert shared.turn(team, person, 1, id) == Ok(option.None)
+  let assert [other] = board.turns(world, person, name)
+  let assert Ok(sessions.StoppedNow) =
+    sessions.stop_turn(world.context.turns, session, other.turn_id)
+  let assert [_, opening] = board.turns(world, person, name)
+  assert shared.turn(team, person, 1, id)
+    == Ok(option.Some(#(session, opening)))
+}
+
+pub fn a_cancelled_opening_cannot_hand_the_task_to_a_later_turn_test() -> Nil {
+  use world <- board.with_world
+  let id = board.added(world, "Withdrawn", "agent")
+  let cancelled = fn(session, key, text, sandbox) {
+    let assert Ok(receipt) =
+      sessions.accept_message(
+        sessions.postgres(world.db),
+        session,
+        key,
+        text,
+        sandbox,
+      )
+    assert session_queue.cancel(world.db, session, receipt.sequence) == Ok(Nil)
+    Ok(receipt)
+  }
+  let racing =
+    World(..world, context: Context(..world.context, accept_message: cancelled))
+  assert board.act(racing, id, "start", board.at(0)) == used
+  assert board.status(world, id) == "ready"
+  let person = people.local_user.id
+  let name = shared.conversation_name(1, id)
+  let assert Ok(session) =
+    world.context.conversations.find_team(person, world.team, name)
+  let assert Ok(_) =
+    sessions.accept_message(
+      sessions.postgres(world.db),
+      session,
+      "later",
+      "My own work",
+      sessions.per_turn_sandbox,
+    )
+  let assert Ok(sessions.Opened(_)) =
+    sessions.open_turn(world.context.turns, support.fresh("turn"), session, 2)
+  let board = shared.new(world.context, world.team, audit.Engine)
+  assert shared.turn(board, person, 1, id) == Ok(option.None)
+  assert split_guard.first_turn(world.context, session) == Ok(option.None)
+}
 
 pub fn a_conversation_used_before_the_start_gives_no_result_test() -> Nil {
   use world <- board.with_world

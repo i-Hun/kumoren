@@ -180,16 +180,27 @@ fn send(
       )
       |> result.replace_error(Later)
   })
+  let key = triggers.message_key(waiting.trigger_id, waiting.slot)
   use receipt <- result.try(
-    context.accept_message(
-      session_id,
-      "trigger-" <> waiting.trigger_id <> "-" <> int.to_string(waiting.slot),
-      message,
-      sandbox_name,
-    )
+    context.accept_message(session_id, key, message, sandbox_name)
     |> result.map_error(not_accepted),
   )
-  // The message is stored once, so a try of this alone is safe.
+  use Nil <- result.try(case receipt {
+    sessions.Accepted(_) -> Ok(Nil)
+    sessions.Replayed(sequence) -> {
+      // The person may have cancelled the message after the first sender died.
+      use entries <- result.try(
+        sessions.read_session(context.turns, session_id:)
+        |> result.replace_error(Later),
+      )
+      case list.find(entries, fn(entry) { entry.sequence == sequence }) {
+        Ok(entry) if entry.correction == Some(sessions.Cancelled) ->
+          Error(Never("message_cancelled"))
+        Ok(_) -> Ok(Nil)
+        Error(Nil) -> Error(Never("conversation_gone"))
+      }
+    }
+  })
   run_delivery.start(context, waiting, session_id, receipt.sequence)
   |> result.map(fn(delivery) { #(name, delivery) })
   |> result.replace_error(Later)

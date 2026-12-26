@@ -117,22 +117,22 @@ pub type Ending {
   EndedStopped
 }
 
-/// One message of a session. A message without a turn waits or is a correction;
-/// only then `correction` is there and says whether the turn has taken it in.
+/// Only a waiting message can still be cancelled or moved.
 pub type Entry {
   Entry(
     sequence: Int,
     text: String,
     turn: Option(Turn),
-    /// `None` when the message was not meant for a running turn.
     correction: Option(Correction),
+    waiting: Bool,
   )
 }
 
-/// A message for a running turn, and whether the turn has read it.
+/// A correction's receipt, or a withdrawal from either queue.
 pub type Correction {
   Read
   Unread
+  Cancelled
 }
 
 /// Why nothing was done. After `TryAgain` the outcome may be unknown: repeat
@@ -182,8 +182,7 @@ pub const postgres_turns_limited = adapters.turns_limited
 /// The number that `postgres_turns` takes.
 pub const turns_per_person = domain.turns_per_person
 
-/// The same, which also tells of every turn that it ends. `tell` runs in the
-/// transaction of the end: what it writes is stored with it, or the turn stays.
+/// `tell` runs in the transaction ending the turn, so both commit or neither does.
 pub fn postgres_turns_telling(
   db: pog.Connection,
   turns_per_person turns_per_person: Int,
@@ -539,9 +538,10 @@ fn domain_entry_to_public(row: domain.Entry) -> Entry {
       case correction {
         domain.AlreadyRead -> Read
         domain.NotYetRead -> Unread
+        domain.Cancelled -> Cancelled
       }
     })
-  Entry(row.sequence, row.text, turn, correction)
+  Entry(row.sequence, row.text, turn, correction, row.waiting)
 }
 
 fn domain_state_to_public(state: domain.State) -> State {

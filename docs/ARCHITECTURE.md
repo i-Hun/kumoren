@@ -67,7 +67,7 @@ The loop ports the oh-my-pi turn loop ([ADR-0014](adr/0014-kumonren-engine.md#lo
 
 While the model writes, the personal agent's answer comes in parts in the turn's event stream. It is temporary: the stored answer counts ([ADR-0049](adr/0049-reply-text-in-the-event-stream.md)).
 
-**Conversation.** In the [web UI](adr/0036-web-ui-vue-nuxt-pinia.md), send a correction during a turn or ask a follow-up afterwards. Retrying the same request adds no message. The conversation shows whether a correction is pending or read. Read means journaled, not answered. A correction that beats completion keeps the turn open. Stop and failure queue unread corrections in order; the next one starts when the turn ends. Losing a lease lets another engine resume the turn.
+**Conversation.** In the [web UI](adr/0036-web-ui-vue-nuxt-pinia.md), correct a turn or ask a follow-up. Retries add no message. Cancel or reorder waiting messages before the engine takes them. Read means journaled, not answered. A correction that beats completion keeps the turn open. Stop and failure queue unread corrections in order; the first starts when the turn ends. Losing a lease lets another engine resume the turn.
 
 **Steering.** A correction never interrupts a running tool. With `KUMONREN_ENGINE_STEER_POLICY=skip` (the default), the engine returns a skipped result for each unstarted call of that reply. With `finish` it runs the remaining batches first. Both put the correction in the next request. Stop, pause and waits for a person still apply. Other settings prevent startup. In Helm: `engine.steerPolicy`.
 

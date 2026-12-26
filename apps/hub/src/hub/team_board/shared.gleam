@@ -124,8 +124,14 @@ pub fn conversation_name(revision: Int, task_id: String) -> String {
   <> string.slice(digest([task_id]), at_index: 0, length: 32)
 }
 
-/// The turn of an attempt and its session: the first one of the conversation,
-/// which the message of the board opened, or the one of the message of its
+/// The board must have written the first message, even if the starter moved
+/// another message ahead of it in the queue.
+pub fn opening(entries: List(sessions.Entry)) -> Option(sessions.Entry) {
+  list.find(entries, fn(entry) { entry.sequence == 1 }) |> option.from_result
+}
+
+/// The turn of an attempt and its session: the one the board's opening
+/// message started, or the one of the message of its
 /// current cycle, for a goal. The starter may write more there, and that is not
 /// the work of the task. It asks no membership: a run is settled and
 /// stopped also after its starter left the team.
@@ -153,8 +159,7 @@ pub fn turn(
       case current {
         Ok(cycle) if cycle.key.cycle_no > 1 -> cycle_turn(entries, cycle)
         Ok(_) | Error(Nil) ->
-          list.find_map(entries, fn(entry) { option.to_result(entry.turn, Nil) })
-          |> option.from_result
+          opening(entries) |> option.then(fn(first) { first.turn })
       }
       |> option.map(fn(turn) { #(session_id, turn) })
     }

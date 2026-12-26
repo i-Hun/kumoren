@@ -28,7 +28,7 @@ pub fn acknowledge_corrections(
   db: pog.Connection,
   target_turn_id: String,
   journal_key: String,
-  arg_3: Int,
+  last_sequence: Int,
 ) -> Result(pog.Returned(AcknowledgeCorrectionsRow), pog.QueryError) {
   let decoder = {
     use sequence <- decode.field(0, decode.int)
@@ -40,15 +40,19 @@ pub fn acknowledge_corrections(
 -- entire returned prefix with the journal batch and rolls back on mismatch.
 with delivered as (
   update sessions.message set journal_key = $2
-  where target_turn_id = $1 and journal_key is null and sequence <= $3
-  returning sequence, body
+  where target_turn_id = $1 and journal_key is null
+    and coalesce(position, sequence) <= (
+      select coalesce(last.position, last.sequence) from sessions.message last
+      where last.target_turn_id = $1 and last.sequence = $3
+    )
+  returning sequence, body, position
 )
-select sequence, body from delivered order by sequence;
+select sequence, body from delivered order by coalesce(position, sequence);
 "
   |> pog.query
   |> pog.parameter(pog.text(target_turn_id))
   |> pog.parameter(pog.text(journal_key))
-  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(last_sequence))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -131,14 +135,14 @@ where s.session_id = $2;
 pub type LatestSummaryRow {
   LatestSummaryRow(
     session_id: String,
-    message_sequence: Int,
-    through_sequence: Option(Int),
+    message_position: Int,
+    through_position: Option(Int),
     body: Option(String),
   )
 }
 
-/// Where a turn stands in its session, and the newest summary that it may see:
-/// the active writer sees its own progress, later turns only committed work.
+/// Use positions for both the publishing turn and the cut. A writer sees its
+/// own progress, later turns only work published by a successful writer.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -149,29 +153,33 @@ pub fn latest_summary(
 ) -> Result(pog.Returned(LatestSummaryRow), pog.QueryError) {
   let decoder = {
     use session_id <- decode.field(0, decode.string)
-    use message_sequence <- decode.field(1, decode.int)
-    use through_sequence <- decode.field(2, decode.optional(decode.int))
+    use message_position <- decode.field(1, decode.int)
+    use through_position <- decode.field(2, decode.optional(decode.int))
     use body <- decode.field(3, decode.optional(decode.string))
     decode.success(LatestSummaryRow(
       session_id:,
-      message_sequence:,
-      through_sequence:,
+      message_position:,
+      through_position:,
       body:,
     ))
   }
 
-  "-- Where a turn stands in its session, and the newest summary that it may see:
--- the active writer sees its own progress, later turns only committed work.
-select active.session_id, active.message_sequence, s.through_sequence, s.body
+  "-- Use positions for both the publishing turn and the cut. A writer sees its
+-- own progress, later turns only work published by a successful writer.
+select active.session_id, coalesce(here.position, here.sequence) as message_position,
+       s.through_position, s.body
 from sessions.turn active
+join sessions.message here on here.session_id = active.session_id and here.sequence = active.message_sequence
 left join lateral (
-  select summary.through_sequence, summary.body
+  select coalesce(cut.position, cut.sequence) as through_position, summary.body
   from sessions.summary
+  join sessions.message cut on cut.session_id = summary.session_id and cut.sequence = summary.through_sequence
   join sessions.turn writer on writer.turn_id = summary.writer_id
+  join sessions.message written on written.session_id = writer.session_id and written.sequence = writer.message_sequence
   where summary.session_id = active.session_id
     and (writer.turn_id = active.turn_id or
-         (writer.state = 'done' and writer.message_sequence < active.message_sequence))
-  order by summary.through_sequence desc
+         (writer.state = 'done' and coalesce(written.position, written.sequence) < coalesce(here.position, here.sequence)))
+  order by through_position desc
   limit 1
 ) s on true
 where active.turn_id = $1;
@@ -191,15 +199,15 @@ where active.turn_id = $1;
 pub type ListExchangesRow {
   ListExchangesRow(
     sequence: Int,
+    slot: Int,
     question: String,
     answer: String,
     corrections: List(String),
   )
 }
 
-/// The done exchanges of a session before a message, never drafts or queued
-/// text. $2 is the last message that the summary covers: the answer of a covered
-/// exchange is not read.
+/// $2 and $3 are the positions of the summary cut and the current question.
+/// Do not read the answers of exchanges that the summary already covers.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -212,28 +220,34 @@ pub fn list_exchanges(
 ) -> Result(pog.Returned(ListExchangesRow), pog.QueryError) {
   let decoder = {
     use sequence <- decode.field(0, decode.int)
-    use question <- decode.field(1, decode.string)
-    use answer <- decode.field(2, decode.string)
-    use corrections <- decode.field(3, decode.list(decode.string))
-    decode.success(ListExchangesRow(sequence:, question:, answer:, corrections:))
+    use slot <- decode.field(1, decode.int)
+    use question <- decode.field(2, decode.string)
+    use answer <- decode.field(3, decode.string)
+    use corrections <- decode.field(4, decode.list(decode.string))
+    decode.success(ListExchangesRow(
+      sequence:,
+      slot:,
+      question:,
+      answer:,
+      corrections:,
+    ))
   }
 
-  "-- The done exchanges of a session before a message, never drafts or queued
--- text. $2 is the last message that the summary covers: the answer of a covered
--- exchange is not read.
-select m.sequence, m.body as question,
-       case when m.sequence > $2 then a.body else '' end as answer,
+  "-- $2 and $3 are the positions of the summary cut and the current question.
+-- Do not read the answers of exchanges that the summary already covers.
+select m.sequence, coalesce(m.position, m.sequence) as slot, m.body as question,
+       case when coalesce(m.position, m.sequence) > $2 then a.body else '' end as answer,
        array(
          select c.body from sessions.message c
          where c.target_turn_id = previous.turn_id and c.journal_key is not null
-         order by c.sequence
+         order by coalesce(c.position, c.sequence)
        ) as corrections
 from sessions.turn previous
 join sessions.message m on m.session_id = previous.session_id and m.sequence = previous.message_sequence
 join sessions.answer a on a.turn_id = previous.turn_id
 where previous.session_id = $1 and previous.state = 'done'
-  and previous.message_sequence < $3
-order by previous.message_sequence;
+  and coalesce(m.position, m.sequence) < $3
+order by slot;
 "
   |> pog.query
   |> pog.parameter(pog.text(previous_session_id))
@@ -354,6 +368,41 @@ for update of s;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_session` query
+/// defined in `./src/sessions/sql/lock_session.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockSessionRow {
+  LockSessionRow(session_id: String)
+}
+
+/// Take the same lock as a turn opening. Look for turns in a separate
+/// statement so the snapshot includes any opening that we waited for.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_session(
+  db: pog.Connection,
+  session_id: String,
+) -> Result(pog.Returned(LockSessionRow), pog.QueryError) {
+  let decoder = {
+    use session_id <- decode.field(0, decode.string)
+    decode.success(LockSessionRow(session_id:))
+  }
+
+  "-- Take the same lock as a turn opening. Look for turns in a separate
+-- statement so the snapshot includes any opening that we waited for.
+select session_id from sessions.session where session_id = $1 for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(session_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_turn` query
 /// defined in `./src/sessions/sql/lock_turn.sql`.
 ///
@@ -465,11 +514,32 @@ where m.session_id = $1 and m.delivery = 'next'
     select 1 from sessions.turn opened
     where opened.session_id = m.session_id and opened.message_sequence = m.sequence
   )
-order by m.sequence
+order by coalesce(m.position, m.sequence)
 limit 1;
 "
   |> pog.query
   |> pog.parameter(pog.text(m_session_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The session and claim are locked from reading the inbox through this update.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn offer_corrections(
+  db: pog.Connection,
+  target_turn_id: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The session and claim are locked from reading the inbox through this update.
+update sessions.message set offered = true
+where target_turn_id = $1 and journal_key is null and not offered;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(target_turn_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -502,7 +572,7 @@ pub fn pending_corrections(
   "-- Caller holds a live claim. Reading does not take the messages out of the inbox.
 select sequence, body from sessions.message
 where target_turn_id = $1 and journal_key is null
-order by sequence;
+order by coalesce(position, sequence);
 "
   |> pog.query
   |> pog.parameter(pog.text(target_turn_id))
@@ -537,10 +607,12 @@ pub fn previous_turn(
   "-- The newest done turn of the session before the message of this one.
 select previous.turn_id
 from sessions.turn active
+join sessions.message here on here.session_id = active.session_id and here.sequence = active.message_sequence
 join sessions.turn previous on previous.session_id = active.session_id
+join sessions.message m on m.session_id = previous.session_id and m.sequence = previous.message_sequence
 where active.turn_id = $1 and previous.state = 'done'
-  and previous.message_sequence < active.message_sequence
-order by previous.message_sequence desc
+  and coalesce(m.position, m.sequence) < coalesce(here.position, here.sequence)
+order by coalesce(m.position, m.sequence) desc
 limit 1;
 "
   |> pog.query
@@ -675,7 +747,7 @@ pub fn recorded_corrections(
   "-- A replay must carry the original sequences even when texts are equal.
 select sequence, body from sessions.message
 where target_turn_id = $1 and journal_key = $2
-order by sequence;
+order by coalesce(position, sequence);
 "
   |> pog.query
   |> pog.parameter(pog.text(target_turn_id))
@@ -696,7 +768,7 @@ pub fn reroute_corrections(
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- Called under the session and turn locks on Stop or failure.
-update sessions.message set delivery = 'next', target_turn_id = null
+update sessions.message set delivery = 'next', target_turn_id = null, offered = false
 where target_turn_id = $1 and journal_key is null;
 "
   |> pog.query
@@ -715,8 +787,8 @@ pub type SaveSummaryRow {
   SaveSummaryRow(through_sequence: Int)
 }
 
-/// The caller holds the session and its live claim. Never cut at a queued,
-/// unfinished, failed, stopped or foreign message.
+/// Keep the sequence on the receipt but advance strictly by position. The
+/// caller holds the session and its live claim and has read the last cut ($5).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -727,21 +799,25 @@ pub fn save_summary(
   arg_2: String,
   previous_message_sequence: Int,
   arg_4: String,
+  arg_5: Int,
 ) -> Result(pog.Returned(SaveSummaryRow), pog.QueryError) {
   let decoder = {
     use through_sequence <- decode.field(0, decode.int)
     decode.success(SaveSummaryRow(through_sequence:))
   }
 
-  "-- The caller holds the session and its live claim. Never cut at a queued,
--- unfinished, failed, stopped or foreign message.
+  "-- Keep the sequence on the receipt but advance strictly by position. The
+-- caller holds the session and its live claim and has read the last cut ($5).
 insert into sessions.summary (writer_id, request_key, through_sequence, body, session_id)
 select active.turn_id, $2, previous.message_sequence, $4, active.session_id
 from sessions.turn active
+join sessions.message here on here.session_id = active.session_id and here.sequence = active.message_sequence
 join sessions.turn previous on previous.session_id = active.session_id
+join sessions.message cut on cut.session_id = previous.session_id and cut.sequence = previous.message_sequence
 where active.turn_id = $1 and active.state = 'running' and active.stop_requested_at is null
   and previous.message_sequence = $3 and previous.state = 'done'
-  and previous.message_sequence < active.message_sequence
+  and coalesce(cut.position, cut.sequence) > $5
+  and coalesce(cut.position, cut.sequence) < coalesce(here.position, here.sequence)
 returning through_sequence;
 "
   |> pog.query
@@ -749,6 +825,7 @@ returning through_sequence;
   |> pog.parameter(pog.text(arg_2))
   |> pog.parameter(pog.int(previous_message_sequence))
   |> pog.parameter(pog.text(arg_4))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

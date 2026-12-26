@@ -294,6 +294,7 @@ describe('the pages', () => {
   it('of a conversation tell a correction from a queued message', async () => {
     const read = conversation(done('Hello'), null, null, null)
     read.messages[2]!.correction_read = true
+    read.messages[2]!.waiting = false
     read.messages[3]!.correction_read = null
     hub({ 'GET /api/v1/sessions/one': [json(read)] })
     const page = await mountSuspended(ConversationView, {

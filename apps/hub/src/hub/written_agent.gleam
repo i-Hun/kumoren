@@ -154,16 +154,16 @@ pub fn of_conversation(
   )
 }
 
-/// Whether a person may choose this agent, as `scope/name`, for a conversation
-/// with their own agent or with the one of a team, given as a scope.
+/// Resolve `scope/name` only if this person may use the agent in their own
+/// conversation or one of a team, given as a scope.
 pub fn may_choose(
   context: Context,
   person_id: String,
   team: Option(String),
   wanted: String,
-) -> Result(Nil, Stop) {
+) -> Result(Address, Stop) {
   use agent <- result.try(address(context, wanted))
-  published(context, person_id, team, agent) |> result.replace(Nil)
+  published(context, person_id, team, agent) |> result.replace(agent)
 }
 
 /// The version in use, when the person of the conversation may use the agent.
@@ -245,7 +245,8 @@ pub fn at_claim(
   }
 }
 
-/// Such a turn answers a message from before the agent was chosen.
+/// A message can choose an agent while an earlier turn is running. An
+/// explicit settings change between turns applies even to a blocked opening.
 fn opened_before(events: List(audit.Recorded), since: Timestamp) -> Bool {
   case events {
     [opened, ..] -> timestamp.compare(opened.created_at, since) == order.Lt
@@ -358,7 +359,8 @@ fn split_last(text: String, separator: String) -> Option(#(String, String)) {
   }
 }
 
-fn refused(refusal: registry.Refusal) -> Stop {
+/// A failure to read or write the choice of agent.
+pub fn refused(refusal: registry.Refusal) -> Stop {
   case refusal {
     registry.NotFound | registry.Invalid(_) -> NotThere
     registry.TryAgain -> Unknown

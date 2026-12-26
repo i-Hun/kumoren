@@ -22,7 +22,7 @@ export type TurnEvent = Schemas['TurnEvent']
 export type ChatFile = Schemas['File']
 export type Decision = 'approve' | 'deny'
 
-/** An agent that people wrote, which a new conversation may choose. */
+/** An agent that people wrote, which a conversation may use. */
 export type WrittenAgent = Schemas['WrittenAgent']
 
 /** Which conversation: with the personal agent, or with the agent of a team. */

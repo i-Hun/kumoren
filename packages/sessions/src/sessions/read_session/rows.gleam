@@ -26,7 +26,14 @@ pub fn entry(
   row: Option(TurnRow),
 ) -> Result(domain.Entry, stored_state.Defect) {
   case row {
-    None -> Ok(domain.Entry(sequence:, text:, turn: None, correction: None))
+    None ->
+      Ok(domain.Entry(
+        sequence:,
+        text:,
+        turn: None,
+        correction: None,
+        waiting: True,
+      ))
     Some(row) -> {
       use state <- result.try(stored_state.read(
         row.state,
@@ -40,6 +47,7 @@ pub fn entry(
         text:,
         turn: Some(domain.Turn(row.turn_id, state)),
         correction: None,
+        waiting: False,
       ))
     }
   }

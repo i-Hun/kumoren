@@ -2,7 +2,8 @@
 select
   m.sequence,
   m.body as text,
-  m.target_turn_id,
+  m.delivery,
+  m.offered,
   m.journal_key is not null as recorded,
   t.turn_id,
   t.state,
@@ -17,4 +18,4 @@ left join sessions.turn t
   on t.session_id = m.session_id and t.message_sequence = m.sequence
 left join sessions.answer a on a.turn_id = t.turn_id
 where m.session_id = $1
-order by m.sequence;
+order by coalesce(m.position, m.sequence);

@@ -161,6 +161,7 @@ describe('schedules and events', () => {
           runs: [
             { planned_at: at, state: 'sent', conversation: 'trigger-t1-1' },
             { planned_at: at, state: 'refused', note: 'not_in_team' },
+            { planned_at: at, state: 'refused', note: 'message_cancelled' },
             { planned_at: at, state: 'due' },
           ],
         }),
@@ -170,6 +171,7 @@ describe('schedules and events', () => {
     await press(page, 'Starts of Report')
     await vi.waitFor(() => expect(page.text()).toContain('Waits to be sent.'))
     expect(page.text()).toContain('Not sent. You are not in the team any more.')
+    expect(page.text()).toContain('Not sent. The message was cancelled.')
     expect(page.find('a[href$="/c/trigger-t1-1"]').exists()).toBe(true)
   })
 
@@ -184,6 +186,7 @@ describe('schedules and events', () => {
             { ...sent, delivery: 'quiet' },
             { ...sent, delivery: 'waiting', delivery_note: 'not_sent' },
             { ...sent, delivery: 'failed', delivery_note: 'chat_not_linked' },
+            { ...sent, delivery: 'failed', delivery_note: 'message_cancelled' },
           ],
         }),
       ],
@@ -195,6 +198,7 @@ describe('schedules and events', () => {
     expect(page.text()).toContain('Nothing to report.')
     expect(page.text()).toContain('Not in your chat yet. The chat did not take it.')
     expect(page.text()).toContain('Not sent to your chat. Your chat account is not linked.')
+    expect(page.text()).toContain('Not sent to your chat. The message was cancelled.')
   })
 
   it('asks for the result in the chat', async () => {

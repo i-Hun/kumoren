@@ -187,6 +187,7 @@ fn may_ask(
     None -> Ok(Nil)
     Some(agent) ->
       written_agent.may_choose(context, principal, scope, agent)
+      |> result.replace(Nil)
       |> result.map_error(fn(stop) {
         case stop {
           written_agent.NotThere -> reply.problem("unknown_agent", 404)

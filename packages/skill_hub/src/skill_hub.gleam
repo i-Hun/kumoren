@@ -11,16 +11,9 @@
 //// registry. History and labels of a skill are read and moved through the
 //// registry with the record `Record(scope, registry.Skill, name)`.
 ////
-//// A skill belongs to one scope. Its owner can let other scopes use it: they
-//// find it and read the version under a label, and see neither drafts nor
-//// history. When the owner takes that back, the skill is absent for them again.
-////
-//// Whoever may use a skill can propose a change to it. The owner compares it
-//// with the version it was made from, and takes it as the next draft or
-//// declines it. A taken one still has to be reviewed.
-////
-//// The types are repeated in `skill_hub/domain`, because the slices need them
-//// and cannot import this file.
+//// A shared skill can be read under a label and changes to it proposed, until
+//// the owner revokes it. A proposal taken as a draft still needs review.
+//// The types are repeated in `skill_hub/domain` for the slices.
 
 import gleam/dict.{type Dict}
 import gleam/list
@@ -270,9 +263,7 @@ pub fn agent(files: List(File)) -> Option(Agent) {
   check.agent_of(list.map(files, file_to_domain))
 }
 
-/// This agent answers in the conversation from now on. A conversation has one
-/// agent for good, so the answer says whether it is this one. The caller checks
-/// that the person may use it.
+/// A message can choose but not replace an agent. The caller checks access.
 pub fn choose_agent(
   db: pog.Connection,
   conversation conversation: String,
@@ -280,6 +271,15 @@ pub fn choose_agent(
   name name: String,
 ) -> Result(Bool, registry.Refusal) {
   choose_agent_postgres.choose(db, conversation, scope, name)
+}
+
+/// Choose `scope, name` or the base agent under the caller's idle session lock.
+pub fn replace_agent(
+  tx: pog.Connection,
+  conversation conversation: String,
+  agent agent: Option(#(String, String)),
+) -> Result(Nil, registry.Refusal) {
+  choose_agent_postgres.replace(tx, conversation, agent)
 }
 
 /// The agent that people chose for each of these conversations that has one,

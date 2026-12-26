@@ -8,9 +8,11 @@ import gleam/string
 import gleam/time/timestamp
 import hub/company_people
 import hub/context.{type Context, Context}
+import hub/outside
 import hub/support
 import hub/trigger_loop
 import people
+import session_queue
 import sessions
 import trigger_events
 import triggers
@@ -99,6 +101,88 @@ pub fn a_message_that_was_stored_and_not_noted_is_not_sent_twice_test() -> Nil {
   trigger_loop.pass(context, now: now())
   let assert triggers.Sent(name) = ended(context, "local", id)
   assert list.length(messages(context, name)) == 1
+}
+
+pub fn a_cancelled_run_is_not_sent_again_after_a_lost_receipt_test() -> Nil {
+  use context <- with_hub
+  let context = support.with_sandboxes(context)
+  support.drain(context)
+  let name = support.fresh("wake")
+  let first = support.fresh("Working")
+  let assert #(202, _) = support.message(context, name, first)
+  let draft =
+    triggers.draft(
+      None,
+      "Disk",
+      "Why is it full?",
+      Some(name),
+      triggers.once(now() - 5),
+      Some("./check-disk"),
+      triggers.kept,
+    )
+  let assert Ok(id) =
+    triggers.create(context.db, person_id: "local", draft:, now: now() - 9)
+  let lost =
+    Context(..context, accept_message: fn(session, key, text, sandbox) {
+      let _ = context.accept_message(session, key, text, sandbox)
+      Error(sessions.TryAgain)
+    })
+  trigger_loop.pass(lost, now: now())
+  let assert [_, queued] = messages(context, name)
+  assert session_queue.cancel(context.db, name, queued.sequence) == Ok(Nil)
+  trigger_loop.pass(context, now: now())
+  assert ended(context, "local", id) == triggers.Refused("message_cancelled")
+  assert outside.reached(context, name) == Ok(False)
+  // Copying the text of the cancelled run must not start its command.
+  let #(key, claim) = support.claim_until(context, first, 100)
+  end_turn(context, claim, key)
+  let assert Ok(_) = context.accept_message(name, "copy", queued.text, "local")
+  let #(key, copy) = support.claim_until(context, queued.text, 100)
+  assert !string.contains(copy, "\"script\"")
+  end_turn(context, copy, key)
+}
+
+pub fn a_new_event_with_the_same_body_as_a_cancelled_run_keeps_its_script_test() -> Nil {
+  use context <- with_hub
+  let context = support.with_sandboxes(context)
+  support.drain(context)
+  let master = "a secret of the installation, long enough"
+  let context = Context(..context, event_secret: Some(master))
+  let name = support.fresh("alarm")
+  let first = support.fresh("Working")
+  let assert #(202, _) = support.message(context, name, first)
+  let draft =
+    triggers.draft(
+      None,
+      "Disk",
+      "Find the cause.",
+      Some(name),
+      triggers.event(triggers.token("x-token"), None),
+      Some("./check-disk"),
+      triggers.kept,
+    )
+  // A token hook deduplicates by body. Two hooks produce distinct runs
+  // with identical messages in this conversation.
+  let send = fn() {
+    let assert Ok(id) =
+      triggers.create(context.db, person_id: "local", draft:, now: now())
+    let request =
+      simulate.request(http.Post, "/hooks/" <> id)
+      |> simulate.header("x-token", trigger_events.secret(master, id))
+      |> simulate.string_body("disk full")
+    let assert #(202, _) = support.send(context, request)
+    trigger_loop.pass(context, now: now())
+    assert ended(context, "local", id) == triggers.Sent(name)
+  }
+  send()
+  let assert [_, queued] = messages(context, name)
+  assert session_queue.cancel(context.db, name, queued.sequence) == Ok(Nil)
+  let #(key, claim) = support.claim_until(context, first, 100)
+  end_turn(context, claim, key)
+  send()
+  let #(key, claim) = support.claim_until(context, queued.text, 100)
+  assert string.contains(claim, "\"script\":{\"command\":\"./check-disk\"")
+  end_turn(context, claim, key)
 }
 
 pub fn a_working_conversation_hears_it_and_no_other_is_begun_test() -> Nil {

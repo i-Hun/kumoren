@@ -41,14 +41,16 @@ pub fn log(failure: storage.Failure) -> Nil {
   }
 }
 
-/// The first turn of a conversation.
+/// Only the opening message can start the executor. A cancellation does not
+/// make the person's next message part of the split.
 pub fn first_turn(
   context: Context,
   session_id: String,
 ) -> Result(Option(sessions.Turn), Unread) {
   use entries <- result.map(entries(context, session_id))
-  list.find_map(entries, fn(entry) { option.to_result(entry.turn, Nil) })
+  list.first(entries)
   |> option.from_result
+  |> option.then(fn(first) { first.turn })
 }
 
 fn entries(

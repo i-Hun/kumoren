@@ -16,6 +16,7 @@ import hub/openapi_card_calls.{Agent}
 import hub/openapi_conversation_calls as conversation_calls
 import hub/openapi_erase_calls
 import hub/openapi_file_calls
+import hub/openapi_live_calls
 import hub/openapi_question_calls
 import hub/support
 import people
@@ -46,6 +47,10 @@ pub fn team_operation(of: Operation) -> Nil {
     Post, "/api/v1/teams/{team}/sessions/{name}/messages" ->
       send_message(of, team)
     Get, "/api/v1/teams/{team}/sessions/{name}" -> read_session(of, team)
+    Delete, "/api/v1/teams/{team}/sessions/{name}/messages/{sequence}"
+    | Put, "/api/v1/teams/{team}/sessions/{name}/queue"
+    | Put, "/api/v1/teams/{team}/sessions/{name}/settings"
+    -> openapi_live_calls.change(of, agent)
     Delete, "/api/v1/teams/{team}/sessions/{name}"
     | Put, "/api/v1/teams/{team}/sessions/{name}/title"
     -> {

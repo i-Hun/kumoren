@@ -14,6 +14,7 @@ const messages = computed(() =>
   (chat.conversation?.messages ?? []).map((message) => ({
     ...message,
     ...splitMessage(message.text),
+    moves: chat.moves.get(message.sequence),
     given: chat.files.filter(({ turn_id }) => turn_id && turn_id === message.turn?.turn_id),
   })),
 )
@@ -67,8 +68,8 @@ watch(
 )
 useHead({ title: () => `${title.value.slice(0, 80)} · Kumonren` })
 
-/** A message without a turn of its own waits or corrects the turn before it. */
 function note(message: Message): string {
+  if (message.cancelled) return 'Cancelled, the agent did not get it.'
   if (message.correction_read === null) return 'Queued: the agent takes it after this turn.'
   return message.correction_read
     ? 'The agent has read this.'
@@ -150,6 +151,28 @@ watch(
                 :files="message.files"
               />
               <p v-if="!message.turn" class="text-sm text-muted">{{ note(message) }}</p>
+              <div v-if="message.waiting" class="flex flex-wrap gap-1">
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="chat.busy !== null"
+                  @click="chat.cancel(message.sequence)"
+                >
+                  Cancel
+                </UButton>
+                <UButton
+                  v-for="(_, direction) in message.moves"
+                  :key="direction"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="chat.busy !== null"
+                  @click="chat.move(message.sequence, direction)"
+                >
+                  {{ direction === 'up' ? 'Move up' : 'Move down' }}
+                </UButton>
+              </div>
             </div>
           </article>
           <div
@@ -162,7 +185,7 @@ watch(
               <TurnView
                 v-if="message.turn"
                 :turn="message.turn"
-                :model="chat.conversation?.model"
+                :model="message.turn === chat.liveTurn ? chat.conversation?.model : null"
                 :live-text="message.turn.turn_id === chat.liveTurn?.turn_id ? chat.liveText : ''"
                 :past="past?.has(message.turn.turn_id)"
                 :team="address.team"

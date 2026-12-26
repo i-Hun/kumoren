@@ -25,7 +25,7 @@ pub type Conversation {
 type Place {
   Place(
     session_id: String,
-    message_sequence: Int,
+    position: Int,
     through: Int,
     summary: Option(String),
   )
@@ -42,8 +42,8 @@ fn latest(
     [row, ..] ->
       Some(Place(
         session_id: row.session_id,
-        message_sequence: row.message_sequence,
-        through: option.unwrap(row.through_sequence, 0),
+        position: row.message_position,
+        through: option.unwrap(row.through_position, 0),
         summary: row.body,
       ))
     [] -> None
@@ -60,15 +60,15 @@ pub fn read(
   case place {
     None -> Ok(Conversation(None, [], []))
     // No message lies before the turn.
-    Some(Place(message_sequence:, summary:, ..)) if message_sequence <= 1 ->
+    Some(Place(position:, summary:, ..)) if position <= 1 ->
       Ok(Conversation(summary, [], []))
-    Some(Place(session_id:, message_sequence:, through:, summary:)) -> {
+    Some(Place(session_id:, position:, through:, summary:)) -> {
       use rows <- result.map(
-        sql.list_exchanges(db, session_id, through, message_sequence)
+        sql.list_exchanges(db, session_id, through, position)
         |> result.map_error(storage.failure),
       )
       let #(covered, open) =
-        list.split_while(rows.rows, fn(row) { row.sequence <= through })
+        list.split_while(rows.rows, fn(row) { row.slot <= through })
       Conversation(
         summary,
         list.flat_map(covered, fn(row) { [row.question, ..row.corrections] }),
@@ -133,23 +133,20 @@ pub fn save(
     Some(_) -> Error(refusal.RequestKeyReused)
     None -> {
       use place <- result.try(latest(tx, turn_id) |> result.map_error(failed))
+      // The queue may have been reordered, so progress is a position and the
+      // statement compares it.
       let covered = case place {
         Some(place) -> place.through
         None -> 0
       }
-      case through <= covered {
-        True -> Error(refusal.Rejected(domain.InvalidSequence))
-        False -> {
-          use saved <- result.try(
-            sql.save_summary(tx, turn_id, key, through, text)
-            |> result.map_error(storage.failure)
-            |> result.map_error(failed),
-          )
-          case saved.rows {
-            [] -> Error(refusal.Rejected(domain.InvalidSequence))
-            [_, ..] -> Ok(Nil)
-          }
-        }
+      use saved <- result.try(
+        sql.save_summary(tx, turn_id, key, through, text, covered)
+        |> result.map_error(storage.failure)
+        |> result.map_error(failed),
+      )
+      case saved.rows {
+        [] -> Error(refusal.Rejected(domain.InvalidSequence))
+        [_, ..] -> Ok(Nil)
       }
     }
   }

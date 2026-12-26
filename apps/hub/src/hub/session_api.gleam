@@ -337,12 +337,13 @@ fn message(priced: Priced, traces: Dict(String, Trace)) -> json.Json {
   json.object([
     #("sequence", json.int(entry.sequence)),
     #("text", json.string(entry.text)),
-    #(
-      "correction_read",
-      json.nullable(entry.correction, fn(correction) {
-        json.bool(correction == sessions.Read)
-      }),
-    ),
+    #("waiting", json.bool(entry.waiting)),
+    #("cancelled", json.bool(entry.correction == Some(sessions.Cancelled))),
+    #("correction_read", case entry.correction {
+      None | Some(sessions.Cancelled) -> json.null()
+      Some(sessions.Read) -> json.bool(True)
+      Some(sessions.Unread) -> json.bool(False)
+    }),
     #(
       "turn",
       json.nullable(entry.turn, fn(turn) {

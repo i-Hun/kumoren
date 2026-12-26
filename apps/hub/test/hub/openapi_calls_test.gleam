@@ -29,6 +29,7 @@ import hub/openapi_event_calls
 import hub/openapi_file_calls
 import hub/openapi_host_calls
 import hub/openapi_key_calls
+import hub/openapi_live_calls
 import hub/openapi_mcp_server_calls
 import hub/openapi_memory_calls
 import hub/openapi_people_calls
@@ -172,6 +173,10 @@ fn other_operation(of: Operation) -> Nil {
     Post, "/api/v1/speech" -> openapi_speech_calls.speech_operation(of)
     Get, "/api/v1/audit" -> openapi_audit_calls.audit_operation(of)
     Post, "/api/v1/sessions/{name}/messages" -> send_message(of)
+    Delete, "/api/v1/sessions/{name}/messages/{sequence}"
+    | Put, "/api/v1/sessions/{name}/queue"
+    | Put, "/api/v1/sessions/{name}/settings"
+    -> openapi_live_calls.personal(of)
     Get, "/api/v1/sessions/{name}" -> read_session(of)
     Post, "/api/v1/sessions/{name}/turns/{turn_id}/stop" -> stop_turn(of)
     Post, "/api/v1/sessions/{name}/turns/{turn_id}/approvals/{id}" ->

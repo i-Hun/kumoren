@@ -70,8 +70,8 @@ fn needs_person(context: Context, entry: sessions.Entry) -> Bool {
 
 fn moves(entry: sessions.Entry) -> Bool {
   case entry.turn {
-    // A queued message gets a turn; one that the running turn has read does not.
-    None -> entry.correction != Some(sessions.Read)
+    // An offered correction is covered by its running turn.
+    None -> entry.waiting
     Some(turn) ->
       case turn.state {
         sessions.Running | sessions.Stopping | sessions.Waiting -> True
@@ -132,9 +132,9 @@ fn message(context: Context, entry: sessions.Entry) -> Result(Json, Response) {
       use fields <- result.map(state_fields(context, turn))
       [#("turn_id", json.string(turn.turn_id)), ..fields]
     }
-    // The running turn has taken it in, so its answer covers this one.
     None ->
       case entry.correction {
+        Some(sessions.Cancelled) -> Ok(state("cancelled"))
         Some(sessions.Read) -> Ok(state("joined_the_turn_before"))
         Some(sessions.Unread) | None -> Ok(state("queued"))
       }

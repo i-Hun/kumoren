@@ -4,13 +4,14 @@ Open your company's address and sign in. On your own computer it is <http://127.
 
 ## Chat
 
-- **New conversation:** say what the agent should do. Choose your personal agent or the agent of a team, and the model if there are several. A conversation keeps its model.
+- **New conversation:** pick a personal or team agent and a model.
 - **While it works** you can send a correction, or press **Stop**.
+- Move or cancel waiting messages. Switch model or agent between turns.
 - **Dictate** with the microphone button, if your operator set up dictation.
 - **Under the message box** you see the state and what the conversation has cost.
-- The menu of a conversation renames it or removes it from your list. Removing hides it; it deletes nothing.
+- The menu of a conversation renames it or removes it from your list. Removing deletes nothing.
 
-Sometimes the agent asks a question with a few answers. Pick one or write your own. Without an answer before the time shown, it goes on with the default.
+The agent may ask a question: pick an answer or write one. Unanswered in time, it takes the default.
 
 ## Your instructions
 
@@ -24,7 +25,7 @@ Set tone, language and habits in **Your instructions** (`/app/instructions`, up 
 
 Your company decides what agents ask first. By default they ask almost nothing: they change, send and delete through their tools on their own.
 
-When one asks, the card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole.
+The card shows exactly what would be done: **Approve** it once or **Deny** it. A list or plan of calls is approved as a whole.
 
 ## Your accounts
 
@@ -48,7 +49,7 @@ Skills give agents instructions for specific jobs, sometimes with tables or temp
 
 An agent’s text defines one job, its tools and skills. Your permissions still apply.
 
-- **New conversation:** choose it under **Written agent**. A conversation keeps its agent.
+- **Written agent:** choose it at the start or between turns.
 - **Agents** (`/app/agents`) lists them and lets you write your own. The list beside the text adds tools and skills, and **Save draft** shows what the check finds.
 - **Start from** a template to get a ready text: `coder`, `on-call` or `planner`. The draft says which of its tools are not here. A later version of Kumonren does not change your agent.
 - Review, publish and restore versions as for skills.
@@ -72,7 +73,7 @@ A task in review waits for a person: **Accept** it, or **Send back** with what t
 
 ## Spend
 
-**Spend** (`/app/spend`) shows what your requests cost by conversation, model, day or month, for all time or a recent span, and saves it as CSV. The cost is estimated from tokens and your company's prices. A lead sees their team too. A limit may be of a day or a month (UTC), after which it starts over. From 80% of a limit the menu and the start page warn you.
+**Spend** (`/app/spend`) shows estimated costs by conversation, model, day or month and exports them as CSV. Choose all time or a recent span. Estimates use token counts and your company's prices. Leads also see their team. Daily or monthly limits reset in UTC. At 80% of a limit, the menu and start page warn you.
 
 ## Schedules and events
 

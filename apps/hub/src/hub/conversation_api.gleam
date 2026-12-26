@@ -7,6 +7,8 @@ import hub/access
 import hub/approval_api
 import hub/context.{type Context}
 import hub/conversation_list_api
+import hub/conversation_queue
+import hub/conversation_settings
 import hub/erase_api
 import hub/file_api
 import hub/question_api
@@ -51,6 +53,14 @@ pub fn operations() -> List(#(Method, List(String), Reach, Operation)) {
     #(Get, [], InPlace, read_session),
     #(Delete, ["content"], PersonOnly, erase_content),
     #(Post, ["messages"], Opening, send_message),
+    #(
+      Delete,
+      ["messages", "{sequence}"],
+      InPlace,
+      of_session(conversation_queue.cancel),
+    ),
+    #(Put, ["queue"], InPlace, change(conversation_queue.reorder)),
+    #(Put, ["settings"], InPlace, change(conversation_settings.change)),
     #(Post, ["turns", "{turn_id}", "stop"], InPlace, stop_turn),
     #(Post, card, PersonOnly, answer_card),
     #(Post, question, PersonOnly, answer_question),
@@ -59,6 +69,16 @@ pub fn operations() -> List(#(Method, List(String), Reach, Operation)) {
     #(Get, file, InPlace, of_session(file_api.download)),
     #(Delete, file, InPlace, of_session(file_api.remove)),
   ]
+}
+
+fn change(
+  serve: fn(Request, Context, Person, String) -> Response,
+) -> Operation {
+  fn(request, context, person, agent, values) {
+    use name <- only(values)
+    use session_id <- found(context, person, agent, name)
+    serve(request, context, person, session_id)
+  }
 }
 
 fn send_message(

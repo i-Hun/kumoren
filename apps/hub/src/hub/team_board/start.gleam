@@ -130,9 +130,10 @@ fn open(
   let refuse = fn() { abandon(board, person_id, task.task_id, revision) }
   // Looked at first, so that nothing is sent into a conversation that is used.
   use before <- result.try(shared.entries(board.context, session_id))
-  let used = case before {
-    [first, ..] -> first.text != text
-    [] -> False
+  let used = case shared.opening(before) {
+    Some(first) ->
+      first.correction == Some(sessions.Cancelled) || first.text != text
+    None -> False
   }
   use <- bool.lazy_guard(used, refuse)
   // Before the message: the engine may claim its turn at once.
@@ -163,9 +164,11 @@ fn open(
     None -> Ok(Nil)
   })
   use after <- result.try(shared.entries(board.context, session_id))
-  let overtaken = case after {
-    [first, ..] -> first.sequence != receipt.sequence
-    [] -> False
+  let overtaken = case shared.opening(after) {
+    Some(first) ->
+      first.correction == Some(sessions.Cancelled)
+      || first.sequence != receipt.sequence
+    None -> False
   }
   use <- bool.lazy_guard(overtaken, fn() {
     let refused = refuse()
@@ -180,8 +183,8 @@ fn open(
   }
 }
 
-/// Ends an attempt in whose conversation the starter wrote first: the answer to
-/// that is no result of the task. The next start has another conversation.
+/// An attempt whose opening was cancelled or overtaken has no result of its
+/// own. The next start has another conversation.
 fn abandon(
   board: Board,
   person_id: String,

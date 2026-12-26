@@ -11,6 +11,7 @@ import hub/mcp/tools_support.{type Hub, Says}
 import hub/previous_result
 import hub/send_support
 import hub/support.{type Turn}
+import session_queue
 
 const page = "Read https://docs.example/a and [the next one](/b.html)."
 
@@ -94,6 +95,17 @@ pub fn a_page_is_opened_after_the_person_named_it_test() -> Nil {
   let turn = asked(hub, "What is new in " <> address <> "?")
   assert open(hub, turn, "c1", address) == page
   assert tools_support.sends(hub) == 1
+}
+
+pub fn a_cancelled_address_does_not_authorise_an_open_test() -> Nil {
+  use hub <- hub("allow")
+  let #(session, turn) = send_support.claimed(hub.context)
+  let address = "https://" <> support.fresh("site") <> ".example/news"
+  let assert Ok(receipt) =
+    hub.context.accept_message(session, "r-2", address, "local")
+  assert session_queue.cancel(hub.db, session, receipt.sequence) == Ok(Nil)
+  assert string.starts_with(open(hub, turn, "c1", address), "not opened")
+  assert tools_support.sends(hub) == 0
 }
 
 /// The board of a team repeats it in the message of the next attempt.

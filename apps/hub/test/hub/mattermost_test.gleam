@@ -12,6 +12,7 @@ import hub/send_support
 import hub/support
 import mattermost
 import people
+import session_queue
 import sessions
 import trigger_wakes
 
@@ -98,6 +99,25 @@ pub fn a_message_opens_a_turn_of_the_person_and_gets_its_answer_once_test() -> N
   mattermost_support.pass(hub, person, [question])
   assert mattermost_support.said(hub, person) == []
   assert list.length(mattermost_support.entries(hub, person)) == 1
+}
+
+pub fn a_cancelled_post_needs_no_reply_test() -> Nil {
+  use hub <- mattermost_support.hub
+  let person = mattermost_support.linked(hub)
+  let first = mattermost_support.post(person, "First")
+  let second =
+    mattermost.Post(
+      ..mattermost_support.post(person, "Second"),
+      create_at: first.create_at + 1,
+    )
+  mattermost_support.pass(hub, person, [first, second])
+  let session = mattermost_support.session(hub, person)
+  assert session_queue.cancel(hub.db, session, 2) == Ok(Nil)
+  mattermost_support.pass(hub, person, [])
+  let assert Ok(pending) = mattermost.pending(hub.store)
+  assert !list.any(pending, fn(message) { message.post_id == second.id })
+  assert list.any(pending, fn(message) { message.post_id == first.id })
+  assert mattermost_support.said(hub, person) == []
 }
 
 pub fn a_crash_between_accept_and_store_opens_no_second_turn_test() -> Nil {

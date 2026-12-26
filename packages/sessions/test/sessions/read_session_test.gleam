@@ -19,12 +19,19 @@ fn unreachable() -> ports.TurnStore {
 
 pub fn entries_come_back_in_order_test() -> Nil {
   let entries = [
-    domain.Entry(sequence: 1, text: "one", turn: None, correction: None),
+    domain.Entry(
+      sequence: 1,
+      text: "one",
+      turn: None,
+      correction: None,
+      waiting: True,
+    ),
     domain.Entry(
       sequence: 2,
       text: "two",
       turn: Some(domain.Turn("t-2", domain.Running)),
       correction: None,
+      waiting: False,
     ),
   ]
   let seen = fn(request) {

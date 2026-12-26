@@ -148,11 +148,11 @@ fn refused(
       Ok(Refused("choose a model. " <> choices(context, surface)))
     sessions.OtherModel ->
       Ok(Refused(
-        "you cannot change this conversation's model. Omit the model line to continue or start a new conversation on the web.",
+        "a message cannot change the model. Omit the model line to continue or change the model on the web between turns.",
       ))
     sessions.ModelUnavailable ->
       Ok(Refused(
-        "the model is unavailable. If this conversation already has a model, ask an administrator or start a new conversation on the web. For a first message: "
+        "the model is unavailable. For an existing conversation, choose another model on the web between turns. For a first message: "
         <> choices(context, surface),
       ))
     sessions.InvalidSessionId

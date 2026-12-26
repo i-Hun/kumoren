@@ -11,6 +11,7 @@ import hub/mattermost_support.{type Hub, type Person, Sent}
 import hub/support
 import hub/trigger_loop
 import mattermost
+import session_queue
 import sessions
 import triggers
 
@@ -49,13 +50,22 @@ fn working(hub: Hub, person: Person) -> Context {
 
 /// Makes a trigger that is due and starts its run; the text of the run is new.
 fn run(hub: Hub, person: Person, report: triggers.Report) -> #(String, String) {
+  run_in(hub, person, report, None)
+}
+
+fn run_in(
+  hub: Hub,
+  person: Person,
+  report: triggers.Report,
+  conversation: option.Option(String),
+) -> #(String, String) {
   let prompt = support.fresh("what is new")
   let draft =
     triggers.draft(
       None,
       "Morning report",
       prompt,
-      None,
+      conversation,
       triggers.once(now() - 5),
       None,
       report,
@@ -122,6 +132,24 @@ pub fn the_result_of_a_run_goes_to_the_chat_once_test() -> Nil {
   assert string.contains(said, "Morning report")
   assert string.contains(said, "two orders are late")
   assert delivery(hub, person, id) == Some(triggers.Delivered)
+}
+
+pub fn cancelling_a_queued_run_ends_its_chat_delivery_test() -> Nil {
+  use hub, person <- with_chat
+  let session = mattermost_support.session(hub, person)
+  let assert Ok(_) =
+    hub.context.accept_message(session, "first", "Working", person.id)
+  let #(id, _) = run_in(hub, person, triggers.chat, Some("mattermost"))
+  let assert [_, queued] = mattermost_support.entries(hub, person)
+  assert delivery(hub, person, id) == Some(triggers.Pending(""))
+  assert session_queue.cancel(hub.db, session, queued.sequence) == Ok(Nil)
+  poller.pass(working(hub, person))
+  assert mattermost_support.said(hub, person) == []
+  let assert Ok(pending) = mattermost.pending(hub.store)
+  assert !list.any(pending, fn(post) {
+    post.session_id == session && post.sequence == queued.sequence
+  })
+  assert delivery(hub, person, id) == Some(triggers.Failed("message_cancelled"))
 }
 
 pub fn a_run_with_nothing_to_report_says_nothing_test() -> Nil {

@@ -146,16 +146,18 @@ pub fn is_nothing(run: Run, answer: String) -> Bool {
   && { said == "" || said == nothing || said == nothing <> "." }
 }
 
-pub fn record(context: Context, run: Run, delivery: triggers.Delivery) -> Nil {
-  let _ =
-    triggers.deliver(
-      context.db,
-      trigger_id: run.trigger_id,
-      slot: run.slot,
-      delivery:,
-    )
-    |> log.failed("the delivery of a run")
-  Nil
+pub fn record(
+  context: Context,
+  run: Run,
+  delivery: triggers.Delivery,
+) -> Result(Nil, log.Postponed) {
+  triggers.deliver(
+    context.db,
+    trigger_id: run.trigger_id,
+    slot: run.slot,
+    delivery:,
+  )
+  |> log.failed("the delivery of a run")
 }
 
 /// A send that did not work. `True` when it has not worked for so long that it

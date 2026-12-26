@@ -4,6 +4,7 @@
 
 import gleam/dict.{type Dict}
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import pog
@@ -15,8 +16,7 @@ pub type Chosen {
   Chosen(scope: String, name: String, chosen_at: Timestamp)
 }
 
-/// Whether the conversation has this agent now. The first choice stays, also of
-/// two at once.
+/// A message chooses only if nothing has been chosen yet.
 pub fn choose(
   db: pog.Connection,
   conversation: String,
@@ -28,6 +28,19 @@ pub fn choose(
   )
   use found <- result.map(shared.query(sql.find_agents(db, [conversation])))
   list.any(found.rows, fn(row) { row.scope == scope && row.name == name })
+}
+
+pub fn replace(
+  tx: pog.Connection,
+  conversation: String,
+  agent: Option(#(String, String)),
+) -> Result(Nil, registry.Refusal) {
+  case agent {
+    Some(#(scope, name)) -> sql.replace_agent(tx, conversation, scope, name)
+    None -> sql.clear_agent(tx, conversation)
+  }
+  |> shared.query
+  |> result.replace(Nil)
 }
 
 pub fn chosen(

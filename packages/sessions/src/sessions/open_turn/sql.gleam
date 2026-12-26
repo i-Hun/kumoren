@@ -117,39 +117,3 @@ where session_id = $1 and message_sequence = $2;
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
-
-/// A row you get from running the `lock_session` query
-/// defined in `./src/sessions/open_turn/sql/lock_session.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type LockSessionRow {
-  LockSessionRow(session_id: String)
-}
-
-/// Locks the session row until commit; a missing row means an unknown message.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn lock_session(
-  db: pog.Connection,
-  session_id: String,
-) -> Result(pog.Returned(LockSessionRow), pog.QueryError) {
-  let decoder = {
-    use session_id <- decode.field(0, decode.string)
-    decode.success(LockSessionRow(session_id:))
-  }
-
-  "-- Locks the session row until commit; a missing row means an unknown message.
-select session_id
-from sessions.session
-where session_id = $1
-for update;
-"
-  |> pog.query
-  |> pog.parameter(pog.text(session_id))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}

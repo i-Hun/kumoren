@@ -18,7 +18,8 @@ pub type ListEntriesRow {
   ListEntriesRow(
     sequence: Int,
     text: String,
-    target_turn_id: Option(String),
+    delivery: String,
+    offered: Bool,
     recorded: Bool,
     turn_id: Option(String),
     state: Option(String),
@@ -43,20 +44,22 @@ pub fn list_entries(
   let decoder = {
     use sequence <- decode.field(0, decode.int)
     use text <- decode.field(1, decode.string)
-    use target_turn_id <- decode.field(2, decode.optional(decode.string))
-    use recorded <- decode.field(3, decode.bool)
-    use turn_id <- decode.field(4, decode.optional(decode.string))
-    use state <- decode.field(5, decode.optional(decode.string))
-    use stop_requested <- decode.field(6, decode.bool)
-    use claim_key <- decode.field(7, decode.optional(decode.string))
-    use waiting <- decode.field(8, decode.bool)
-    use failure_code <- decode.field(9, decode.optional(decode.string))
-    use answer <- decode.field(10, decode.optional(decode.string))
-    use private_draft <- decode.field(11, decode.optional(decode.string))
+    use delivery <- decode.field(2, decode.string)
+    use offered <- decode.field(3, decode.bool)
+    use recorded <- decode.field(4, decode.bool)
+    use turn_id <- decode.field(5, decode.optional(decode.string))
+    use state <- decode.field(6, decode.optional(decode.string))
+    use stop_requested <- decode.field(7, decode.bool)
+    use claim_key <- decode.field(8, decode.optional(decode.string))
+    use waiting <- decode.field(9, decode.bool)
+    use failure_code <- decode.field(10, decode.optional(decode.string))
+    use answer <- decode.field(11, decode.optional(decode.string))
+    use private_draft <- decode.field(12, decode.optional(decode.string))
     decode.success(ListEntriesRow(
       sequence:,
       text:,
-      target_turn_id:,
+      delivery:,
+      offered:,
       recorded:,
       turn_id:,
       state:,
@@ -73,7 +76,8 @@ pub fn list_entries(
 select
   m.sequence,
   m.body as text,
-  m.target_turn_id,
+  m.delivery,
+  m.offered,
   m.journal_key is not null as recorded,
   t.turn_id,
   t.state,
@@ -88,7 +92,7 @@ left join sessions.turn t
   on t.session_id = m.session_id and t.message_sequence = m.sequence
 left join sessions.answer a on a.turn_id = t.turn_id
 where m.session_id = $1
-order by m.sequence;
+order by coalesce(m.position, m.sequence);
 "
   |> pog.query
   |> pog.parameter(pog.text(m_session_id))

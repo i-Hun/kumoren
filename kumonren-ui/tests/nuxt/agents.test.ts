@@ -8,7 +8,7 @@ import SkillsPage from '~/pages/skills/index.vue'
 import ConversationView from '~/components/ConversationView.vue'
 import { useChatStore } from '~/stores/chat'
 import { useSessionStore } from '~/stores/session'
-import { conversation, done, hubStandIn, json, refused } from '../hubStandIn'
+import { conversation, done, hubStandIn, json, openStream, refused, turn } from '../hubStandIn'
 
 const catalogue = json({
   model: 'm-1',
@@ -89,6 +89,77 @@ describe('written agents', () => {
     })
 
     await vi.waitFor(() => expect(page.text()).toContain('on-call'))
+    page.unmount()
+  })
+
+  it.each([null, 'ops'])(
+    'changes and clears the written agent of a %s conversation',
+    async (team) => {
+      const path = `/api/v1${team ? `/teams/${team}` : ''}/sessions/one`
+      const read = conversation(done('Ready'))
+      const { to } = await hub({
+        'GET /api/v1/agents': [catalogue],
+        'GET /api/v1/written-agents': [json({ agents: [onCall] })],
+        'GET /api/v1/sessions': [json({ sessions: [], active: [], next_cursor: null })],
+        [`GET ${path}`]: [json(read), json({ ...read, agent: onCall.agent }), json(read)],
+        [`PUT ${path}/settings`]: [json({})],
+      })
+      const page = await mountSuspended(ConversationView, {
+        props: { address: { team, name: 'one' } },
+      })
+      await flushPromises()
+      expect(to('GET', '/api/v1/written-agents')[0]?.query).toEqual(team ? { team } : {})
+      await page.get('textarea').setValue('Keep this')
+      const select = page.findComponent({ name: 'USelect' })
+      select.vm.$emit('update:modelValue', onCall.agent)
+      await flushPromises()
+      expect(page.get('header').text()).toContain('on-call')
+      select.vm.$emit('update:modelValue', 'none')
+      await flushPromises()
+      expect(to('PUT', `${path}/settings`).map(({ body }) => body)).toEqual([
+        { agent: onCall.agent },
+        { agent: null },
+      ])
+      expect(page.get('header').text()).not.toContain('on-call')
+      expect(page.get('textarea').element.value).toBe('Keep this')
+      page.unmount()
+    },
+  )
+
+  it('does not clear a missing written agent until asked', async () => {
+    const read = conversation(done('Ready'))
+    const { to } = await hub({
+      'GET /api/v1/agents': [catalogue],
+      'GET /api/v1/written-agents': [json({ agents: [] })],
+      'GET /api/v1/sessions/one': [json({ ...read, agent: onCall.agent })],
+      'PUT /api/v1/sessions/one/settings': [refused('other_agent', 409)],
+    })
+    const page = await mountSuspended(ConversationView, {
+      props: { address: { team: null, name: 'one' } },
+    })
+    await flushPromises()
+    expect(to('PUT', '/api/v1/sessions/one/settings')).toHaveLength(0)
+    expect(page.get('[aria-label="Written agent"]').text()).toContain('on-call')
+    page.findComponent({ name: 'USelect' }).vm.$emit('update:modelValue', 'none')
+    await flushPromises()
+    expect(page.get('[role="alert"]').text()).toContain('agent')
+    expect(page.get('[aria-label="Written agent"]').text()).toContain('on-call')
+    page.unmount()
+  })
+
+  it('disables the agent choice and explains why until the turn has stopped', async () => {
+    await hub({
+      'GET /api/v1/agents': [catalogue],
+      'GET /api/v1/written-agents': [json({ agents: [onCall] })],
+      'GET /api/v1/sessions/one': [json(conversation(turn({ state: 'stopping' })))],
+      'GET /api/v1/turns/t1/events': [openStream().answer],
+    })
+    const page = await mountSuspended(ConversationView, {
+      props: { address: { team: null, name: 'one' } },
+    })
+    await flushPromises()
+    expect(page.get('[aria-label="Written agent"]').attributes('disabled')).toBeDefined()
+    expect(page.get('footer').text()).toContain('after this turn')
     page.unmount()
   })
 

@@ -354,10 +354,15 @@ where id = $1;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type ScriptsOfRow {
-  ScriptsOfRow(message: String, script: Option(String))
+  ScriptsOfRow(
+    trigger_id: String,
+    slot: Int,
+    message: Option(String),
+    script: Option(String),
+  )
 }
 
-/// The messages of runs with a script in this session, with their scripts.
+/// The run identifies the request even when two events have the same body.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -367,17 +372,18 @@ pub fn scripts_of(
   r_session_id: String,
 ) -> Result(pog.Returned(ScriptsOfRow), pog.QueryError) {
   let decoder = {
-    use message <- decode.field(0, decode.string)
-    use script <- decode.field(1, decode.optional(decode.string))
-    decode.success(ScriptsOfRow(message:, script:))
+    use trigger_id <- decode.field(0, decode.string)
+    use slot <- decode.field(1, decode.int)
+    use message <- decode.field(2, decode.optional(decode.string))
+    use script <- decode.field(3, decode.optional(decode.string))
+    decode.success(ScriptsOfRow(trigger_id:, slot:, message:, script:))
   }
 
-  "-- The messages of runs with a script in this session, with their scripts.
-select coalesce(r.message, '') as message, t.script
+  "-- The run identifies the request even when two events have the same body.
+select r.trigger_id, r.slot, r.message, t.script
 from triggers.run r
 join triggers.trigger t on t.id = r.trigger_id
-where r.session_id = $1 and t.script is not null
-order by r.planned_at desc;
+where r.session_id = $1 and r.message is not null and t.script is not null;
 "
   |> pog.query
   |> pog.parameter(pog.text(r_session_id))

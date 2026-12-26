@@ -37,6 +37,21 @@ pub fn a_turn_summary_is_new_until_the_next_reply_test() -> Nil {
     + size.estimate(next)
 }
 
+pub fn the_newest_exchange_is_unmeasured_even_after_reordering_test() -> Nil {
+  let task = User("task")
+  let events = support.numbered([Said(task)])
+  let answer = string.repeat("x", 1000)
+  let exchanges = [#(7, ["first"], "short"), #(2, ["next"], answer)]
+  let assert Fits(tokens:, ..) =
+    planner.plan_session(events, limits, None, [], exchanges)
+  assert tokens
+    == size.weigh(size.estimate(User("first")), density)
+    + size.weigh(size.estimate(ModelReply("short", "", [])), density)
+    + size.estimate(User("next"))
+    + size.estimate(ModelReply(answer, "", []))
+    + size.estimate(task)
+}
+
 pub fn a_session_summary_has_no_record_of_being_sent_test() -> Nil {
   let task = User("task")
   let reply = ModelReply("continue", "", [])

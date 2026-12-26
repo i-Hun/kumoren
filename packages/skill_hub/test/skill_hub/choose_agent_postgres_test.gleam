@@ -2,13 +2,14 @@
 
 import gleam/dict
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/order
 import gleam/string
 import gleam/time/timestamp
 import skill_hub
 import skill_hub/db
 
-pub fn a_conversation_has_one_agent_for_good_test() -> Nil {
+pub fn a_message_cannot_replace_the_chosen_agent_test() -> Nil {
   use db <- db.with_db
   let conversation = db.fresh()
   let choose = fn(scope, name) {
@@ -27,6 +28,22 @@ pub fn a_conversation_has_one_agent_for_good_test() -> Nil {
   assert read() == Ok(found)
   assert timestamp.compare(chosen.chosen_at, timestamp.system_time())
     != order.Gt
+}
+
+pub fn a_change_replaces_the_agent_or_returns_to_the_base_agent_test() -> Nil {
+  use db <- db.with_db
+  let conversation = db.fresh()
+  let assert Ok(True) =
+    skill_hub.choose_agent(db, conversation:, scope: "company", name: "first")
+  let change = fn(agent) { skill_hub.replace_agent(db, conversation:, agent:) }
+  assert change(Some(#("team/ops", "second"))) == Ok(Nil)
+  let assert Ok(found) = skill_hub.chosen_agents(db, [conversation])
+  let assert Ok(chosen) = dict.get(found, conversation)
+  assert #(chosen.scope, chosen.name) == #("team/ops", "second")
+  // Even an opening transaction started before this change uses the choice.
+  assert chosen.chosen_at == timestamp.unix_epoch
+  assert change(None) == Ok(Nil)
+  assert skill_hub.chosen_agents(db, [conversation]) == Ok(dict.new())
 }
 
 pub fn of_two_agents_chosen_at_once_one_stays_test() -> Nil {

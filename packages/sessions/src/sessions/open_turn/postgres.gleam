@@ -8,6 +8,7 @@ import sessions/decisions
 import sessions/domain
 import sessions/open_turn/sql
 import sessions/ports.{type StoreError, StoreRefused}
+import sessions/sql as shared
 import sessions/store
 import storage
 
@@ -28,7 +29,7 @@ pub fn within(
   request: domain.Open,
 ) -> Result(domain.Opened, StoreError) {
   let #(turn_id, session_id, sequence) = domain.open_parts(request)
-  use locked <- result.try(store.query(sql.lock_session(tx, session_id)))
+  use locked <- result.try(store.query(shared.lock_session(tx, session_id)))
   case locked.rows {
     [] -> Error(StoreRefused(domain.UnknownMessage))
     [_] -> {

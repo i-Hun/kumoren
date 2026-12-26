@@ -10,5 +10,5 @@ where m.session_id = $1 and m.delivery = 'next'
     select 1 from sessions.turn opened
     where opened.session_id = m.session_id and opened.message_sequence = m.sequence
   )
-order by m.sequence
+order by coalesce(m.position, m.sequence)
 limit 1;

@@ -32,7 +32,10 @@ pub fn reached(context: Context, session_id: String) -> Result(Bool, Unread) {
     |> result.map_error(SessionUnread),
   )
   use <- bool.guard(
-    list.any(entries, fn(entry) { memory_consent.brings_outside(entry.text) }),
+    list.any(entries, fn(entry) {
+      entry.correction != option.Some(sessions.Cancelled)
+      && memory_consent.brings_outside(entry.text)
+    }),
     Ok(True),
   )
   list.filter_map(entries, fn(entry) {

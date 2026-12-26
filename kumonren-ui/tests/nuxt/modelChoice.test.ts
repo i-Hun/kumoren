@@ -1,10 +1,19 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import ConversationView from '~/components/ConversationView.vue'
 import NewConversation from '~/pages/index.vue'
 import { useChatStore } from '~/stores/chat'
-import { conversation, done, hubStandIn, json, noAnswer, refused, turn } from '../hubStandIn'
+import {
+  conversation,
+  done,
+  hubStandIn,
+  json,
+  noAnswer,
+  openStream,
+  refused,
+  turn,
+} from '../hubStandIn'
 
 const catalogue = (models: string[]) =>
   json({
@@ -16,6 +25,12 @@ const catalogue = (models: string[]) =>
     company_sign_in: false,
     autonomy: 'full',
   })
+
+function modelSelect(page: VueWrapper) {
+  return page
+    .findAllComponents({ name: 'USelect' })
+    .find((item) => item.vm.$attrs['aria-label'] === 'Model')!
+}
 
 afterEach(() => {
   useChatStore().forget()
@@ -42,10 +57,7 @@ it.each([null, 'ops'])(
     expect(hub.to('POST', path)).toHaveLength(0)
     expect(page.get('[role="combobox"][aria-label="Model"]').text()).toContain('Choose a model')
     expect(page.text()).not.toContain('operator')
-    const select = page
-      .findAllComponents({ name: 'USelect' })
-      .find((item) => item.vm.$attrs['aria-label'] === 'Model')!
-    select.vm.$emit('update:modelValue', 'small')
+    modelSelect(page).vm.$emit('update:modelValue', 'small')
     await flushPromises()
     await page.get('form').trigger('submit')
     await flushPromises()
@@ -69,9 +81,7 @@ it('shows a profile only for the model it describes, including after changing th
   const page = await mountSuspended(NewConversation)
   await flushPromises()
   expect(page.get('footer').text()).not.toContain('Profile:')
-  const select = page
-    .findAllComponents({ name: 'USelect' })
-    .find((item) => item.vm.$attrs['aria-label'] === 'Model')!
+  const select = modelSelect(page)
   select.vm.$emit('update:modelValue', 'operator')
   await flushPromises()
   expect(page.get('footer').text()).toContain('Profile: guided')
@@ -141,10 +151,7 @@ it('keeps the draft and requires another choice if the only model was replaced',
   await flushPromises()
   expect(hub.to('POST', path)).toHaveLength(1)
 
-  const select = page
-    .findAllComponents({ name: 'USelect' })
-    .find((item) => item.vm.$attrs['aria-label'] === 'Model')!
-  select.vm.$emit('update:modelValue', 'new')
+  modelSelect(page).vm.$emit('update:modelValue', 'new')
   await flushPromises()
   await page.get('form').trigger('submit')
   await flushPromises()
@@ -255,11 +262,17 @@ it('offers a way out when the refreshed catalogue still lists the refused model'
   page.unmount()
 })
 
-it('keeps a refused follow-up but not a stale profile after the primary model is removed', async () => {
+it('offers the only replacement model without losing a refused follow-up', async () => {
+  const original = { ...conversation(done('Hello')), model: 'operator' }
   const hub = hubStandIn({
     'GET /api/v1/agents': [catalogue(['operator']), catalogue(['new'])],
-    'GET /api/v1/sessions/one': [json({ ...conversation(done('Hello')), model: 'operator' })],
-    'POST /api/v1/sessions/one/messages': [refused('model_unavailable', 409)],
+    'GET /api/v1/sessions/one': [
+      json(original),
+      json(original),
+      json({ ...original, model: 'new' }),
+    ],
+    'POST /api/v1/sessions/one/messages': [refused('model_unavailable', 409), noAnswer],
+    'PUT /api/v1/sessions/one/settings': [json({})],
   })
   vi.stubGlobal('fetch', hub.fetch)
   const page = await mountSuspended(ConversationView, {
@@ -274,11 +287,21 @@ it('keeps a refused follow-up but not a stale profile after the primary model is
   expect(page.get('header').text()).toContain('operator')
   expect(page.get('textarea').element.value).toBe('Follow up')
   expect(page.get('button[aria-label="Send"]').attributes('disabled')).toBeDefined()
-  expect(page.get('footer a').text()).toBe('Start a new conversation')
+  expect(page.get('[aria-label="Model"]').text()).toContain('Choose a model')
+  modelSelect(page).vm.$emit('update:modelValue', 'new')
+  await flushPromises()
+  expect(hub.to('PUT', '/api/v1/sessions/one/settings')[0]?.body).toEqual({ model: 'new' })
+  expect(page.get('header').text()).toContain('new')
+  expect(page.get('summary').text()).not.toContain('Model: new')
+  expect(page.get('textarea').element.value).toBe('Follow up')
+  expect(page.get('button[aria-label="Send"]').attributes('disabled')).toBeUndefined()
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(hub.to('POST', '/api/v1/sessions/one/messages')[1]?.body).toEqual({ text: 'Follow up' })
   page.unmount()
 })
 
-it('keeps unbound history readable but only permits a model choice for an empty conversation', async () => {
+it('allows a model choice for unbound history as well as an empty conversation', async () => {
   const old = { ...conversation(done('First', { models: ['historical'] })), model: null }
   const hub = hubStandIn({
     'GET /api/v1/agents': [catalogue(['operator', 'small'])],
@@ -291,13 +314,12 @@ it('keeps unbound history readable but only permits a model choice for an empty 
     mountSuspended(ConversationView, { props: { address: { team: null, name } } })
   const page = await open('one')
   await flushPromises()
-  expect(page.find('[aria-label="Model"]').exists()).toBe(false)
+  expect(page.get('[aria-label="Model"]').text()).toContain('Choose a model')
   expect(page.get('header').text()).not.toContain('operator')
   expect(page.get('header').text()).not.toContain('Profile:')
   expect(page.get('summary').text()).toContain('Model: historical')
   expect(page.get('[role="region"]').text()).toContain('First')
-  expect(page.get('footer [role="alert"]').text()).toContain('original model is unknown')
-  expect(page.get('footer a').text()).toBe('Start a new conversation')
+  expect(page.get('footer [role="alert"]').text()).toContain('Choose a model')
   await page.get('textarea').setValue('Follow-up')
   expect(page.get('button[aria-label="Send"]').attributes('disabled')).toBeDefined()
   expect(page.get('button[aria-label="Attach files"]').attributes('disabled')).toBeDefined()
@@ -336,15 +358,42 @@ it('shows the recorded model and exact cost with each answer after removal', asy
   expect(second!.text()).toContain('$0.001999')
   expect(page.get('header').text()).toContain('retired')
   expect(page.get('header').text()).toContain('$0.0021')
-  expect(page.get('footer a').text()).toBe('Start a new conversation')
+  expect(page.get('footer [role="alert"]').text()).toContain('Choose another model')
   await page.get('textarea').setValue('This cannot be sent')
   expect(page.get('button[aria-label="Send"]').attributes('disabled')).toBeDefined()
   await page.get('form').trigger('submit')
   await flushPromises()
   expect(hub.asked.filter(({ method }) => method === 'POST')).toHaveLength(0)
-  expect(page.find('[aria-label="Model"]').exists()).toBe(false)
+  expect(page.get('[aria-label="Model"]').text()).toContain('Choose a model')
   expect(page.text()).not.toContain('operator')
   expect(page.get('[role="region"]').text()).toContain('no longer available')
-  expect(page.text()).toContain('Start a new conversation')
+  expect(page.text()).not.toContain('Start a new conversation')
+  page.unmount()
+})
+
+it('keeps the confirmed model when another tab started a turn before a change', async () => {
+  const path = '/api/v1/teams/ops/sessions/one'
+  const first = done('Ready')
+  const hub = hubStandIn({
+    'GET /api/v1/agents': [catalogue(['m-1', 'small'])],
+    [`GET ${path}`]: [
+      json(conversation(first)),
+      json(conversation(first, turn({ state: 'waiting' }))),
+    ],
+    [`PUT ${path}/settings`]: [refused('turn_running', 409)],
+    'GET /api/v1/turns/t1/events': [openStream().answer],
+  })
+  vi.stubGlobal('fetch', hub.fetch)
+  const page = await mountSuspended(ConversationView, {
+    props: { address: { team: 'ops', name: 'one' } },
+  })
+  await flushPromises()
+  expect(page.get('[aria-label="Model"]').attributes('disabled')).toBeUndefined()
+  modelSelect(page).vm.$emit('update:modelValue', 'small')
+  await flushPromises()
+  expect(hub.to('PUT', `${path}/settings`)[0]?.body).toEqual({ model: 'small' })
+  expect(page.get('[role="alert"]').text()).toContain('turn')
+  expect(page.get('[aria-label="Model"]').text()).toContain('m-1')
+  expect(page.get('[aria-label="Model"]').attributes('disabled')).toBeDefined()
   page.unmount()
 })

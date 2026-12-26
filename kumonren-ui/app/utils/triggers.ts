@@ -16,6 +16,8 @@ export function startsText(trigger: Trigger): string {
   return cron ? `${when} Next on ${dateTime(next)}.` : `Once, on ${dateTime(next)}.`
 }
 
+const messageCancelled = 'The message was cancelled.'
+
 const notes: Record<string, string> = {
   stopped: 'It was paused before this was sent.',
   no_answer: 'The hub got no answer for too long.',
@@ -25,6 +27,7 @@ const notes: Record<string, string> = {
   not_in_team: 'You are not in the team any more.',
   no_sandbox: 'This hub has no sandboxes.',
   conversation_gone: 'The conversation is not there any more.',
+  message_cancelled: messageCancelled,
   not_accepted: 'The agent did not take the message.',
 }
 
@@ -48,6 +51,7 @@ const deliveryNotes: Record<string, string> = {
   no_chat: 'This hub has no chat bot.',
   chat_not_linked: 'Your chat account is not linked.',
   joined_a_working_turn: 'It joined work that was running in the conversation.',
+  message_cancelled: messageCancelled,
 }
 
 /** What became of the result on its way to the chat. */

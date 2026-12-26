@@ -407,21 +407,33 @@ pub type Turn {
   Turn(turn_id: String, state: State)
 }
 
-/// One message. `correction` is there only for a correction and says
-/// whether its turn has recorded it.
+/// One message, including those withdrawn before they reached the agent.
 pub type Entry {
   Entry(
     sequence: Int,
     text: String,
     turn: Option(Turn),
     correction: Option(Correction),
+    waiting: Bool,
   )
 }
 
-/// Whether the running turn has recorded the correction for its model.
+/// A correction's receipt, or a withdrawal from either queue.
 pub type Correction {
   AlreadyRead
   NotYetRead
+  Cancelled
+}
+
+/// The read and the locked decision must agree about which messages can move.
+pub fn waiting(
+  delivery: String,
+  started: Bool,
+  recorded: Bool,
+  offered: Bool,
+) -> Bool {
+  { delivery == "next" && !started }
+  || { delivery == "current" && !recorded && !offered }
 }
 
 /// Why a decision under lock refused the request. It never carries the text.

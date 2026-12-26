@@ -2,7 +2,7 @@
 
 import gleam/dynamic/decode
 import gleam/erlang/process
-import gleam/http.{Get, Post}
+import gleam/http.{Delete, Get, Post, Put}
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{None}
@@ -16,6 +16,7 @@ import hub/model_choice_test
 import hub/send_support
 import hub/support
 import people.{type Person}
+import sessions
 import wisp.{type Request}
 import wisp/simulate
 
@@ -191,6 +192,39 @@ pub fn a_program_sends_waits_reads_and_stops_test() -> Nil {
       ..conversation("orders")
     ])
   assert stop == #(False, "{\"state\":\"stopped\"}")
+  key_support.revoke(context, key)
+}
+
+pub fn a_cancelled_message_is_at_rest_in_the_transcript_test() -> Nil {
+  use context, person <- with_ann
+  let key = key_support.key(context, person.id)
+  let assert #(False, _) = send(context, key.secret, "orders", "Check")
+  let assert #(False, _) = send(context, key.secret, "orders", "Totals")
+  let assert #(False, _) = send(context, key.secret, "orders", "Prices")
+  let queue =
+    key_support.request(key, Put, "sessions/orders/queue")
+    |> simulate.json_body(
+      json.object([
+        #("sequences", json.array([3, 2], json.int)),
+      ]),
+    )
+  assert support.send(context, queue) == #(200, "{}")
+  list.each(["2", "3"], fn(sequence) {
+    let request =
+      key_support.request(key, Delete, "sessions/orders/messages/" <> sequence)
+    assert support.send(context, request) == #(200, "{}")
+  })
+  let id = key_support.session(context, key, person.id, "orders")
+  let assert Ok([sessions.Entry(turn: option.Some(turn), ..), _, _]) =
+    sessions.read_session(context.turns, id)
+  let assert Ok(_) =
+    sessions.stop_turn(context.turns, session_id: id, turn_id: turn.turn_id)
+  let before = timestamp.system_time()
+  let assert #(False, shown) = wait(context, key.secret, "orders", 3)
+  assert string.contains(shown, "\"state\":\"cancelled\"")
+  assert timestamp.difference(before, timestamp.system_time())
+    |> duration.to_seconds
+    <. 2.0
   key_support.revoke(context, key)
 }
 

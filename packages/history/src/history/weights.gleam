@@ -1,6 +1,5 @@
 //// What the last measured request tells us about the next working copy.
 
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
@@ -42,7 +41,7 @@ pub fn for_request(
       // Before the first reply of a turn the newest exchange still contains
       // the previous turn's answer, which that request did not see.
       let newest = case reply {
-        0 -> list.fold(exchanges, 0, fn(n, exchange) { int.max(n, exchange.0) })
+        0 -> list.length(exchanges)
         _ -> 0
       }
       let past = fn(line: Line) {

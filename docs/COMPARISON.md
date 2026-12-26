@@ -16,8 +16,8 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 | Voice dictation | no | partial | yes |  |
 | Web UI on a phone | partial | partial | yes |  |
 | Personal instructions | no | yes | yes |  |
-| Cancel or reorder waiting messages | yes | partial | partial | none |
-| Reconfigure a running conversation | yes | partial | partial | none |
+| Cancel or reorder waiting messages | yes | partial | yes |  |
+| Reconfigure a running conversation | yes | partial | yes |  |
 | Approvals answered in chat | yes | partial | yes |  |
 | Mattermost direct messages, Telegram, WhatsApp | no | no | yes |  |
 | Slack | yes | yes | yes |  |
@@ -31,7 +31,7 @@ Sources: Omnara [sending-input.mdx](https://github.com/omnara-ai/omnara/blob/8e0
 
 - Voice messages, spoken answers and images: competitors not compared.
 - Omnara cannot rename a conversation. Removing one hides it in Omnara and Kumonren.
-- Kumonren's phone tests do not cover the settings pages. Nobody can cancel or reorder a waiting message, and a conversation keeps its first model.
+- Kumonren's phone tests do not cover the settings pages. You can change the model and written agent between turns, not during one.
 - Chat channels are direct only.
 
 ## Agent loop, models, tools

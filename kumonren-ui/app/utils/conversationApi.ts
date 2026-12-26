@@ -40,12 +40,17 @@ export function sendMessage(
   { team, name }: Address,
   text: string,
   files: string[],
-  model: string,
+  model: string | undefined,
   key: string,
   agent?: string,
 ): Promise<Outcome<unknown>> {
   const header = { 'idempotency-key': key }
-  const body = { text, model, ...(files.length > 0 && { files }), ...(agent && { agent }) }
+  const body = {
+    text,
+    ...(model && { model }),
+    ...(files.length > 0 && { files }),
+    ...(agent && { agent }),
+  }
   return team === null
     ? outcome(
         hub.POST('/api/v1/sessions/{name}/messages', { params: { path: { name }, header }, body }),
@@ -53,6 +58,55 @@ export function sendMessage(
     : outcome(
         hub.POST('/api/v1/teams/{team}/sessions/{name}/messages', {
           params: { path: { team, name }, header },
+          body,
+        }),
+      )
+}
+
+export function cancelMessage(
+  hub: Hub,
+  { team, name }: Address,
+  sequence: number,
+): Promise<Outcome<unknown>> {
+  return team === null
+    ? outcome(
+        hub.DELETE('/api/v1/sessions/{name}/messages/{sequence}', {
+          params: { path: { name, sequence } },
+        }),
+      )
+    : outcome(
+        hub.DELETE('/api/v1/teams/{team}/sessions/{name}/messages/{sequence}', {
+          params: { path: { team, name, sequence } },
+        }),
+      )
+}
+
+export function reorderMessages(
+  hub: Hub,
+  { team, name }: Address,
+  sequences: number[],
+): Promise<Outcome<unknown>> {
+  const body = { sequences }
+  return team === null
+    ? outcome(hub.PUT('/api/v1/sessions/{name}/queue', { params: { path: { name } }, body }))
+    : outcome(
+        hub.PUT('/api/v1/teams/{team}/sessions/{name}/queue', {
+          params: { path: { team, name } },
+          body,
+        }),
+      )
+}
+
+export function changeSettings(
+  hub: Hub,
+  { team, name }: Address,
+  body: { model: string } | { agent: string | null },
+): Promise<Outcome<unknown>> {
+  return team === null
+    ? outcome(hub.PUT('/api/v1/sessions/{name}/settings', { params: { path: { name } }, body }))
+    : outcome(
+        hub.PUT('/api/v1/teams/{team}/sessions/{name}/settings', {
+          params: { path: { team, name } },
           body,
         }),
       )

@@ -128,8 +128,12 @@ fn known(
     Error(refusal) -> reply.refuse(refusal)
     Ok(entries) -> {
       let written =
-        list.map(entries, fn(entry) {
-          previous_result.by_people(entry.text) |> file_api.without_files
+        list.filter_map(entries, fn(entry) {
+          use <- bool.guard(
+            entry.correction == Some(sessions.Cancelled),
+            Error(Nil),
+          )
+          previous_result.by_people(entry.text) |> file_api.without_files |> Ok
         })
       case
         mcp_calls.may_open(context.db, session_id:, server:, address:, written:)

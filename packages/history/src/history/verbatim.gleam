@@ -20,14 +20,6 @@ pub fn through(lines: List(Line), cut: Int) -> List(Line) {
   list.take_while(lines, fn(line) { line.sequence <= cut })
 }
 
-/// What the person wrote in exchanges, at the sequence of each exchange.
-pub fn asked(exchanges: List(#(Int, List(String), String))) -> List(Line) {
-  list.flat_map(exchanges, fn(exchange) {
-    list.map(exchange.1, fn(text) { Line(exchange.0, User(text)) })
-  })
-  |> by_person
-}
-
 /// Leaves out what the engine wrote as a message of the user, and what another
 /// program sent in one. A summary still retells that.
 pub fn by_person(lines: List(Line)) -> List(Line) {

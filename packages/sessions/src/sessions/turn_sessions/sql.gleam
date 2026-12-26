@@ -7,6 +7,46 @@
 import gleam/dynamic/decode
 import pog
 
+/// A row you get from running the `message_of_turn` query
+/// defined in `./src/sessions/turn_sessions/sql/message_of_turn.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MessageOfTurnRow {
+  MessageOfTurnRow(request_key: String, body: String)
+}
+
+/// The request that opened the turn, independent of queue position.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn message_of_turn(
+  db: pog.Connection,
+  t_session_id: String,
+  arg_2: String,
+) -> Result(pog.Returned(MessageOfTurnRow), pog.QueryError) {
+  let decoder = {
+    use request_key <- decode.field(0, decode.string)
+    use body <- decode.field(1, decode.string)
+    decode.success(MessageOfTurnRow(request_key:, body:))
+  }
+
+  "-- The request that opened the turn, independent of queue position.
+select m.request_key, m.body
+from sessions.turn t
+join sessions.message m
+  on m.session_id = t.session_id and m.sequence = t.message_sequence
+where t.session_id = $1 and t.turn_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(t_session_id))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `sessions_of_turns` query
 /// defined in `./src/sessions/turn_sessions/sql/sessions_of_turns.sql`.
 ///

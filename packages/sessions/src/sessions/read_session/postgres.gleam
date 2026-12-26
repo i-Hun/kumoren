@@ -62,18 +62,19 @@ fn entry(row: sql.ListEntriesRow) -> Result(domain.Entry, StoreError) {
   use entry <- result.map(
     rows.entry(row.sequence, row.text, turn) |> result.map_error(state_defect),
   )
-  let correction = {
-    use _ <- option.map(row.target_turn_id)
-    case row.recorded {
-      True -> domain.AlreadyRead
-      False -> domain.NotYetRead
-    }
+  let correction = case row.delivery, row.recorded {
+    "cancelled", _ -> Some(domain.Cancelled)
+    "current", True -> Some(domain.AlreadyRead)
+    "current", False -> Some(domain.NotYetRead)
+    _, _ -> None
   }
+  let movable =
+    domain.waiting(row.delivery, row.turn_id != None, row.recorded, row.offered)
   let turn = case row.waiting {
     True -> option.map(entry.turn, waiting)
     False -> entry.turn
   }
-  domain.Entry(..entry, turn:, correction:)
+  domain.Entry(..entry, turn:, correction:, waiting: movable)
 }
 
 fn state_defect(defect: stored_state.Defect) -> StoreError {

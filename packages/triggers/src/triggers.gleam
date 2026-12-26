@@ -352,7 +352,10 @@ fn stored(delivery: Delivery) -> #(String, String) {
 /// Before the message of a run with a script: trigger, slot, session, message.
 pub const bind = runs.bind
 
-/// The messages of runs with a script in this session, each with its script.
+/// The request key of one run, also on a repeated send.
+pub const message_key = runs.message_key
+
+/// Each run's request (key and text) with its script.
 pub const scripts = runs.scripts
 
 /// The newest runs of a trigger of this person.

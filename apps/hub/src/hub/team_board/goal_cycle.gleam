@@ -45,8 +45,9 @@ pub fn step(run: Run) -> Result(Nil, Problem) {
 
 /// The first cycle is the turn that the start of the card opened.
 fn adopt(run: Run, entries: List(sessions.Entry)) -> Result(Nil, Problem) {
-  case entries {
-    [first, ..] -> {
+  case shared.opening(entries) {
+    Some(first) if first.correction == Some(sessions.Cancelled) -> cancelled(run)
+    Some(first) -> {
       let goals = shared.goals(run.board.context)
       let key = task_goals.Key(run.task.task_id, run.origin, 1)
       use _ <- result.try(
@@ -55,7 +56,7 @@ fn adopt(run: Run, entries: List(sessions.Entry)) -> Result(Nil, Problem) {
       task_goals.sent(goals, key, first.sequence, replaces: None)
       |> shared.refusable
     }
-    [] -> overdue(run, None)
+    None -> overdue(run, None)
   }
 }
 
@@ -81,9 +82,12 @@ fn follow(
   }
 }
 
-/// The message of the cycle has no turn of its own: a turn of the starter that
-/// worked when it arrived took it. When no turn works any more, none will come,
-/// so the message is sent again.
+fn cancelled(run: Run) -> Result(Nil, Problem) {
+  block(run, tasks.NeedsInput, "goal: the cycle message was cancelled")
+}
+
+/// A correction that a turn of the starter took in needs another send when the
+/// conversation falls quiet. A cancelled message must not be sent again.
 fn unanswered(
   run: Run,
   entries: List(sessions.Entry),
@@ -96,6 +100,8 @@ fn unanswered(
     })
   case found {
     Error(Nil) -> overdue(run, None)
+    Ok(mine) if mine.correction == Some(sessions.Cancelled) -> cancelled(run)
+    Ok(mine) if mine.waiting -> overdue(run, None)
     Ok(mine) -> {
       let again =
         list.filter(entries, fn(entry) {
@@ -104,6 +110,8 @@ fn unanswered(
         |> list.last
       case again, before {
         // Sent again by a hub that did not live to write it down.
+        Ok(later), _ if later.correction == Some(sessions.Cancelled) ->
+          cancelled(run)
         Ok(later), _ ->
           task_goals.sent(
             shared.goals(run.board.context),
@@ -325,7 +333,10 @@ fn send(
       use entries <- result.try(shared.entries(context, run.session_id))
       // Our own message of this cycle, sent before a crash, has an active turn.
       let ours =
-        replaces == None && list.any(entries, fn(entry) { entry.text == text })
+        replaces == None
+        && list.any(entries, fn(entry) {
+          entry.correction != Some(sessions.Cancelled) && entry.text == text
+        })
       use <- bool.guard(talking(entries) && !ours, Ok(Nil))
       use _ <- result.try(
         task_goals.open_cycle(goals, key, run.session_id) |> shared.refusable,

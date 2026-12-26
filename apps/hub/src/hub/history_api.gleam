@@ -38,7 +38,8 @@ pub type NotRecorded {
   EventRefused(history.Refusal)
 }
 
-/// A poll is a snapshot, not a receipt. It neither renews nor consumes.
+/// A poll protects the messages it returns until recording or rerouting.
+/// It does not extend the lease or acknowledge the messages.
 pub fn steering(
   request: Request,
   context: Context,
@@ -56,14 +57,12 @@ pub fn steering(
     )
     use messages <- result.try(inbox.pending() |> result.map_error(unavailable))
     use <- bool.guard(messages == [], Ok(messages))
-    use pinned <- result.map(
+    use pinned <- result.try(
       context_plan.pinned(tx, allowance.turn_id, turn_id)
       |> result.map_error(unavailable),
     )
-    case pinned {
-      True -> []
-      False -> messages
-    }
+    use <- bool.guard(pinned, Ok([]))
+    inbox.offer() |> result.map_error(unavailable) |> result.replace(messages)
   }
   case read {
     Error(ClaimRefused(reason)) -> reply.refuse(reason)

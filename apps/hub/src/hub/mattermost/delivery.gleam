@@ -62,9 +62,10 @@ fn one(
       {
         Ok(sessions.Entry(turn: Some(turn), text:, ..)) ->
           turn_state(context, bot, message, run, turn, voice.was_spoken(text))
-        // It became a correction of a running turn.
         Ok(sessions.Entry(turn: None, correction: Some(sessions.Read), ..)) ->
           dropped(context, bot, message, run, "joined_a_working_turn")
+        Ok(sessions.Entry(turn: None, correction: Some(sessions.Cancelled), ..)) ->
+          dropped(context, bot, message, run, "message_cancelled")
         Ok(sessions.Entry(turn: None, correction: Some(sessions.Unread), ..))
         | Ok(sessions.Entry(turn: None, correction: None, ..)) -> Ok(Nil)
         Error(Nil) -> log.missing("a message of a session")
@@ -81,10 +82,10 @@ fn dropped(
   run: Option(run_delivery.Run),
   why: String,
 ) -> Result(Nil, log.Postponed) {
-  case run {
+  use Nil <- result.try(case run {
     Some(run) -> run_delivery.record(context, run, triggers.Failed(why))
-    None -> Nil
-  }
+    None -> Ok(Nil)
+  })
   done(bot, message)
 }
 
@@ -165,7 +166,11 @@ fn turn_state(
       }
       case run, silent {
         Some(run), True -> {
-          run_delivery.record(context, run, triggers.Silent)
+          use Nil <- result.try(run_delivery.record(
+            context,
+            run,
+            triggers.Silent,
+          ))
           done(bot, message)
         }
         _, _ -> {
@@ -220,9 +225,10 @@ fn finish(
 ) -> Result(Nil, log.Postponed) {
   case send(bot, message, mattermost.limit(text)) {
     Ok(Nil) -> {
-      case run {
+      // The chat already took it. Do not send it again if recording fails.
+      let _ = case run {
         Some(run) -> run_delivery.record(context, run, triggers.Delivered)
-        None -> Nil
+        None -> Ok(Nil)
       }
       use _ <- result.map(done(bot, message))
       attachments.send(context, bot, message, turn_id, fn() {
@@ -248,7 +254,11 @@ fn not_sent(
   case postponed {
     // It is sent when the person writes, however long that takes.
     log.Waiting -> {
-      run_delivery.record(context, run, triggers.Pending("waits_for_you"))
+      use Nil <- result.try(run_delivery.record(
+        context,
+        run,
+        triggers.Pending("waits_for_you"),
+      ))
       Error(postponed)
     }
     log.StepFailed(..) | log.NoAnswer ->

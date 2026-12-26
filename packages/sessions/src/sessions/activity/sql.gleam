@@ -87,8 +87,10 @@ select
   coalesce(t.waiting_until > clock_timestamp(), false) as waiting
 from sessions.session s
 join sessions.turn t on t.session_id = s.session_id
+join sessions.message m
+  on m.session_id = t.session_id and m.sequence = t.message_sequence
 where s.session_id = any($1::text[])
-order by s.session_id, t.message_sequence;
+order by s.session_id, coalesce(m.position, m.sequence);
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_1))

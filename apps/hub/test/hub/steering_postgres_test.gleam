@@ -184,7 +184,7 @@ pub fn reclaim_keeps_the_input_of_an_in_flight_request_test() -> Nil {
   assert pending(ctx, b) == []
   assert ask(ctx, b) == #(409, "{\"error\":\"already_requested\"}")
   let assert Ok([_, unread]) = sessions.read_session(ctx.turns, id)
-  assert unread.correction == Some(sessions.Unread)
+  assert unread.correction == Some(sessions.Unread) && unread.waiting
   process.send(release, Nil)
   let assert Ok(#(200, paid)) = process.receive(done, within: 5000)
   assert pending(ctx, b) == []
@@ -398,6 +398,7 @@ pub fn stop_and_failure_pass_only_unread_corrections_to_the_next_turn_test() -> 
   let question = "next " <> id
   assert correct(ctx, id, "a", "already read").0 == 202
   assert correct(ctx, id, "b", question).0 == 202
+  assert pending(ctx, turn) == [#(2, "already read"), #(3, question)]
   assert record(ctx, turn, "read", [correction(2, "already read")]).0 == 200
   case stop {
     True -> {
@@ -406,7 +407,7 @@ pub fn stop_and_failure_pass_only_unread_corrections_to_the_next_turn_test() -> 
       assert support.call(ctx, turn, turn.token, "steering", "read", []).0
         == 409
       let assert Ok([_, _, queued]) = sessions.read_session(ctx.turns, id)
-      assert queued.correction == None && queued.turn == None
+      assert queued.correction == None && queued.turn == None && queued.waiting
       assert sessions.confirm_stop(ctx.turns, turn.id, 1)
         == Ok(sessions.StopConfirmed)
       assert sessions.confirm_stop(ctx.turns, turn.id, 1)

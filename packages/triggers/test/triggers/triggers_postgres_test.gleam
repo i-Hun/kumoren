@@ -316,7 +316,9 @@ pub fn a_bound_run_with_a_script_is_found_by_its_session_test() -> Nil {
   assert triggers.scripts(db, session) == Ok([])
   let assert Ok(Nil) =
     triggers.bind(db, run.trigger_id, run.slot, session, "the message")
-  assert triggers.scripts(db, session) == Ok([#("the message", "./check-disk")])
+  let key = triggers.message_key(id, run.slot)
+  assert triggers.scripts(db, session)
+    == Ok([#(#(key, "the message"), "./check-disk")])
   clear(db, person)
 }
 

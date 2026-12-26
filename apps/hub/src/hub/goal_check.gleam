@@ -72,7 +72,9 @@ fn command(
             || sequence == Some(entry.sequence)
             // The same message sent again, not yet written down.
             || result.map(mine, fn(mine) {
-              entry.sequence > mine.sequence && entry.text == mine.text
+              mine.correction != Some(sessions.Cancelled)
+              && entry.sequence > mine.sequence
+              && entry.text == mine.text
             })
             == Ok(True)
           }

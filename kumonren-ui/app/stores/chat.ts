@@ -1,48 +1,39 @@
 import { defineStore } from 'pinia'
-import type { Address, Agents, ChatFile, Conversation, TurnEvent, Visit } from '~/types/chat'
+import { useLiveConversation } from '~/composables/useLiveConversation'
+import type { Address, Agents, ChatFile } from '~/types/chat'
 import {
   answerCard,
   answerQuestion as sendAnswer,
-  listFiles,
+  cancelMessage,
+  changeSettings,
   pathOf,
-  readConversation,
+  reorderMessages,
   sendMessage,
   stopTurn,
   uploadFile,
   type CardAnswer,
   type QuestionAnswer,
 } from '~/utils/conversationApi'
-import { followTurn } from '~/utils/followTurn'
 import { createOutbox } from '~/utils/outbox'
 import { mayRepeat, outcome, problemText, type Outcome } from '~/utils/outcome'
 import { randomId } from '~/utils/randomId'
-import { isLive } from '~/utils/turnState'
 import { useConversationsStore } from '~/stores/conversations'
-import { useSessionStore } from '~/stores/session'
-
-const readAgainMs = 3000
 
 /** The hub has the same limit, but it may close the connection before it says so. */
 const maxFileBytes = 10_000_000
 const tooLarge = { ok: false, status: 413, code: 'file_too_large' } as const
 
-type Action = 'send' | 'attach' | 'stop' | 'approve' | 'deny' | 'answer'
+type Action =
+  'send' | 'attach' | 'stop' | 'approve' | 'deny' | 'answer' | 'cancel' | 'move' | 'settings'
+type Direction = 'up' | 'down'
 
 /**
  * The open conversation. It shows only what the hub says: after an action it is
  * read again, and nothing is drawn as done before.
  */
 export const useChatStore = defineStore('chat', () => {
-  const conversation = shallowRef<Conversation | null>(null)
-  /** All files of the open conversation. */
-  const files = shallowRef<ChatFile[]>([])
-  /** The text of the reply that is being written. */
-  const liveText = ref('')
-  const connected = ref(true)
-  const missing = ref(false)
-  /** Why the conversation shown may be old, and why the last action was not done. */
-  const readProblem = ref<string | null>(null)
-  const actionProblem = ref<string | null>(null)
+  const { visit, ...live } = useLiveConversation()
+  const { actionProblem, close, conversation, refresh } = live
   const busy = ref<Action | null>(null)
   /** Unsent texts, by the page they were written on. */
   const drafts = ref<Record<string, string>>({})
@@ -62,12 +53,6 @@ export const useChatStore = defineStore('chat', () => {
   const firstSend = reactive(new Map<string, 'uncertain' | 'other_model' | 'removed' | 'refused'>())
   let loadingAgents: Promise<Outcome<Agents>> | null = null
   const outbox = createOutbox()
-  let visit: Visit | null = null
-  let liveRequest = ''
-
-  const liveTurn = computed(
-    () => conversation.value?.messages.find(({ turn }) => turn && isLive(turn))?.turn ?? null,
-  )
 
   async function loadAgents() {
     if (loadingAgents) return
@@ -102,13 +87,19 @@ export const useChatStore = defineStore('chat', () => {
     nextName.value = randomId()
   }
 
+  /** Undefined for a new page, null while the open conversation is loading. */
+  function current(address: Address) {
+    const open = visit.value?.address
+    if (open?.team === address.team && open.name === address.name) return conversation.value
+  }
+
   function modelFor(address: Address): string | undefined {
-    if (visit && visit.address.team === address.team && visit.address.name === address.name) {
-      if (!conversation.value) return undefined
-      const fixed = conversation.value.model
-      if (fixed !== null)
-        return agents.value && !agents.value.models.includes(fixed) ? undefined : fixed
-      if (conversation.value.messages.length > 0) return undefined
+    const read = current(address)
+    if (read === null) return undefined
+    if (read?.messages.length) {
+      const fixed = read.model
+      if (fixed === null || (agents.value && !agents.value.models.includes(fixed))) return undefined
+      return fixed
     }
     const models = agents.value?.models
     if (!models) return undefined
@@ -117,33 +108,6 @@ export const useChatStore = defineStore('chat', () => {
     const chosen = choices.get(path)
     if (chosen !== undefined) return models.includes(chosen) ? chosen : undefined
     return models.length === 1 ? models[0] : undefined
-  }
-
-  function open(address: Address) {
-    close()
-    visit = {
-      address,
-      reading: null,
-      readAgain: false,
-      timer: undefined,
-      turnId: null,
-      ended: false,
-      leave: () => {},
-    }
-    return refresh()
-  }
-
-  function close() {
-    visit?.leave()
-    clearTimeout(visit?.timer)
-    visit = null
-    conversation.value = null
-    files.value = []
-    liveText.value = ''
-    connected.value = true
-    missing.value = false
-    readProblem.value = null
-    actionProblem.value = null
   }
 
   /** Another person is here, or nobody: nothing that was written may stay. */
@@ -162,110 +126,13 @@ export const useChatStore = defineStore('chat', () => {
     outbox.clear()
   }
 
-  /** Many calls at once lead to one more reading, and it starts after the last call. */
-  function refresh(): Promise<void> {
-    const now = visit
-    if (!now) return Promise.resolve()
-    if (now.reading) {
-      now.readAgain = true
-      return now.reading
-    }
-    const read = async () => {
-      do {
-        now.readAgain = false
-        await readOnce(now)
-      } while (now.readAgain && now === visit)
-      now.reading = null
-    }
-    now.reading = read()
-    return now.reading
-  }
-
-  async function readOnce(now: Visit) {
-    clearTimeout(now.timer)
-    const read = await readConversation(useHub(), now.address)
-    if (now !== visit) return
-    if (read.ok) {
-      useConversationsStore().seen(now.address)
-      conversation.value = read.data
-      missing.value = false
-      readProblem.value = null
-      follow(now)
-      await readFiles(now)
-      return
-    }
-    if (read.status === 401) return
-    if (read.status === 404) {
-      missing.value = true
-      readProblem.value = null
-      // What was shown is not for this person any more.
-      conversation.value = null
-      files.value = []
-      follow(now)
-    } else {
-      readProblem.value = problemText(read)
-    }
-    if (mayRepeat(read.status)) readLater(now)
-  }
-
-  async function readFiles(now: Visit) {
-    const read = await listFiles(useHub(), now.address)
-    if (now !== visit) return
-    if (read.ok) files.value = read.data.files
-    else if (read.status !== 401) {
-      readProblem.value = problemText(read)
-      if (mayRepeat(read.status)) readLater(now)
-    }
-  }
-
-  function readLater(now: Visit) {
-    clearTimeout(now.timer)
-    now.timer = setTimeout(() => void refresh(), readAgainMs)
-  }
-
-  function follow(now: Visit) {
-    const turnId = liveTurn.value?.turn_id ?? null
-    if (turnId === now.turnId) {
-      // Its events are over, but the conversation did not say so yet.
-      if (turnId !== null && now.ended) readLater(now)
-      return
-    }
-    now.leave()
-    now.leave = () => {}
-    now.turnId = turnId
-    now.ended = false
-    liveText.value = ''
-    liveRequest = ''
-    connected.value = true
-    if (turnId === null) return
-    now.leave = followTurn(turnId, {
-      event: take,
-      connected: (is) => (connected.value = is),
-      ended: () => {
-        now.ended = true
-        connected.value = true
-        void refresh()
-      },
-      signedOut: () => void useSessionStore().expired(),
-    })
-  }
-
-  function take(event: TurnEvent) {
-    if (event.kind !== 'reply.text') return void refresh()
-    // Every request to the model begins its own text.
-    const request = String((event.facts as Record<string, unknown>).request_id)
-    if (request !== liveRequest) liveText.value = ''
-    liveRequest = request
-    liveText.value += event.text ?? ''
-  }
-
   /** The hub keeps the files at once. The next message names them. */
   async function attach(address: Address, picked: File[]) {
     if (busy.value !== null) return
     const path = pathOf(address)
-    const [ofPerson, now] = [attached.value, visit]
+    const [ofPerson, now] = [attached.value, visit.value]
     for (const file of picked) {
-      if (visit !== now) return
+      if (visit.value !== now) return
       const kept = await act<ChatFile>('attach', async () =>
         file.size > maxFileBytes ? tooLarge : uploadFile(useHub(), address, file),
       )
@@ -291,11 +158,14 @@ export const useChatStore = defineStore('chat', () => {
   async function send(address: Address, text: string): Promise<boolean> {
     if (busy.value !== null) return false
     const path = pathOf(address)
-    const model = modelFor(address)
-    if (model === undefined) return false
-    choices.set(path, model)
+    const chosen = modelFor(address)
+    if (chosen === undefined) return false
+    // Another tab may have changed the settings since we read this conversation.
+    const first = !current(address)?.messages.length
+    const model = first ? chosen : undefined
+    if (first) choices.set(path, chosen)
     const ids = (attached.value[path] ?? []).map(({ id }) => id)
-    const written = writtenChoices.get(path)
+    const written = first ? writtenChoices.get(path) : undefined
     const key = outbox.keyFor(path, JSON.stringify([model, written ?? null, text, ...ids]))
     const sent = await act('send', () =>
       sendMessage(useHub(), address, text, ids, model, key, written),
@@ -319,7 +189,7 @@ export const useChatStore = defineStore('chat', () => {
       if (address.name === nextName.value) {
         if (sent.status === 412) firstSend.set(path, 'other_model')
         else if (firstSend.get(path) === 'uncertain') firstSend.set(path, 'removed')
-        else if (agents.value?.models.includes(model)) firstSend.set(path, 'refused')
+        else if (agents.value?.models.includes(chosen)) firstSend.set(path, 'refused')
       }
     } else if (address.name === nextName.value && mayRepeat(sent.status)) {
       firstSend.set(path, 'uncertain')
@@ -327,8 +197,51 @@ export const useChatStore = defineStore('chat', () => {
     return sent.ok
   }
 
+  /** Corrections and messages for later turns have separate queues, in history order. */
+  const moves = computed(() => {
+    const neighbours = new Map<number, Partial<Record<Direction, number>>>()
+    const last: { next?: number; current?: number } = {}
+    for (const message of conversation.value?.messages ?? []) {
+      if (!message.waiting) continue
+      const kind = message.correction_read === null ? 'next' : 'current'
+      const above = last[kind]
+      if (above !== undefined) neighbours.get(above)!.down = message.sequence
+      neighbours.set(message.sequence, above === undefined ? {} : { up: above })
+      last[kind] = message.sequence
+    }
+    return neighbours
+  })
+
+  async function move(sequence: number, direction: Direction) {
+    const address = visit.value?.address
+    const other = moves.value.get(sequence)?.[direction]
+    if (!address || busy.value !== null || other === undefined) return
+    const order = direction === 'up' ? [sequence, other] : [other, sequence]
+    await act('move', () => reorderMessages(useHub(), address, order))
+  }
+
+  async function cancel(sequence: number) {
+    const address = visit.value?.address
+    if (!address || busy.value !== null) return
+    await act('cancel', () => cancelMessage(useHub(), address, sequence))
+  }
+
+  async function changeModel(model: string) {
+    const now = visit.value
+    if (!now || busy.value !== null || live.liveTurn.value) return
+    const done = await act('settings', () => changeSettings(useHub(), now.address, { model }))
+    if (now === visit.value && !done.ok && done.code === 'model_unavailable') await loadAgents()
+  }
+
+  async function changeAgent(agent: string | null) {
+    const now = visit.value
+    if (!now || busy.value !== null || live.liveTurn.value) return
+    const done = await act('settings', () => changeSettings(useHub(), now.address, { agent }))
+    if (now === visit.value && done.ok) void useConversationsStore().load()
+  }
+
   async function stop(turnId: string) {
-    const address = visit?.address
+    const address = visit.value?.address
     if (!address || busy.value !== null) return
     const stopped = await act('stop', () => stopTurn(useHub(), address, turnId))
     // It ended by itself meanwhile: the conversation shows how.
@@ -336,23 +249,23 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function answer(card: CardAnswer) {
-    const address = visit?.address
+    const address = visit.value?.address
     if (!address || busy.value !== null) return
     await act(card.decision, () => answerCard(useHub(), address, card))
   }
 
   async function answerQuestion(question: QuestionAnswer) {
-    const address = visit?.address
+    const address = visit.value?.address
     if (!address || busy.value !== null) return
     await act('answer', () => sendAnswer(useHub(), address, question))
   }
 
   async function act<T>(what: Action, ask: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
-    const now = visit
+    const now = visit.value
     busy.value = what
     actionProblem.value = null
     const done = await ask()
-    if (now === visit) {
+    if (now === visit.value) {
       if (!done.ok) actionProblem.value = problemText(done)
       // Also after a refusal: something was not as it looked.
       if (done.ok || done.status !== 401) await refresh()
@@ -362,14 +275,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   return {
-    conversation,
-    files,
-    liveText,
-    liveTurn,
-    connected,
-    missing,
-    readProblem,
-    actionProblem,
+    ...live,
     busy,
     drafts,
     attached,
@@ -383,13 +289,15 @@ export const useChatStore = defineStore('chat', () => {
     conflict,
     startNew,
     modelFor,
-    open,
-    close,
     forget,
-    refresh,
     attach,
     detach,
     send,
+    moves,
+    move,
+    cancel,
+    changeModel,
+    changeAgent,
     stop,
     answer,
     answerQuestion,

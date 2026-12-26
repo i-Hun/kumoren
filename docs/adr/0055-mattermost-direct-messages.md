@@ -10,7 +10,7 @@ The hub asks the REST API v4 every two seconds with the token of a bot. It reads
 
 - A person links their account with a one-time code from the web page `/app/mattermost`: `link <code>`. An account and a person have at most one link.
 - A message opens a turn in the person's conversation `mattermost`, which the web shows too. The post id is the request key.
-- If several models are offered, start the first message with `model: NAME` on its own line, then write the message on the next line. The bot lists the names if you omit the choice. With one model the line is optional. Only that first line is removed; attachments never choose a model. Later messages keep the same model without the line. To change models, start another conversation on the web. A missing, changed or unavailable choice is refused once without a charge.
+- If several models are offered, start the first message with `model: NAME` on its own line, then write the message on the next line. The bot lists the names if you omit the choice. With one model the line is optional. Only that first line is removed; attachments never choose a model. Later messages use the conversation's current model without the line. To change models, open the conversation on the web between turns. A missing, changed or unavailable choice is refused once without a charge.
 - A message starts only if the provider confirms the person ([ADR-0022](0022-background-start-check-and-revocation.md#work-without-a-browser-built-2026-12-24)). Otherwise the bot gives one of three answers:
   - An administrator closed the access: the message is refused.
   - Sign in once: the message waits, however long, and starts after the sign-in.

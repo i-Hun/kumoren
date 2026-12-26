@@ -142,6 +142,8 @@ export function conversation(...turns: (Turn | null)[]) {
       sequence: index + 1,
       text: `Message ${index + 1}`,
       correction_read: turn ? null : false,
+      waiting: !turn,
+      cancelled: false,
       turn,
     })),
   }
