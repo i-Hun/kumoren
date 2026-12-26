@@ -60,7 +60,7 @@ pub fn tools() -> List(Tool) {
     ),
     Tool(
       name: "bash",
-      description: "Run a bash command in the sandbox. The network is closed but for hosts that an operator allowed; a refused request will not work later either. There is no standard input, and only files stay between calls unless a command runs in the background. Long output loses its middle.",
+      description: "Run a bash command in the sandbox. For headless Chromium with Selenium, run `cat /usr/local/share/kumonren/browser.md` for an example. The network is closed but for hosts that an operator allowed; a refused request will not work later either. There is no standard input, and only files stay between calls unless a command runs in the background. Long output loses its middle.",
       parameters: object(["command"], [
         #("command", text("Command to run.")),
         #(

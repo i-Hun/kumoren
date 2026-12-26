@@ -4,6 +4,13 @@ import agent_loop
 import gleam/list
 import gleam/string
 
+pub fn bash_tells_the_model_where_to_find_the_browser_example_test() -> Nil {
+  let assert Ok(bash) =
+    list.find(agent_loop.sandbox_tools(), fn(tool) { tool.name == "bash" })
+  let recipe = "/usr/local/share/kumonren/browser.md"
+  assert string.contains(bash.description, recipe)
+}
+
 pub fn a_call_becomes_one_command_in_the_sandbox_test() -> Nil {
   let run = fn(command, seconds) {
     assert string.ends_with(command, "\nls")

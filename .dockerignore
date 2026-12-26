@@ -4,6 +4,7 @@
 !migrations
 !scripts/migrate.sh
 !deploy/sandbox
+!docs/guide/browser.md
 !kumonren-ui
 kumonren-ui/node_modules
 kumonren-ui/.nuxt
