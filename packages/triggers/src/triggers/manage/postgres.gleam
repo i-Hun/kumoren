@@ -22,6 +22,7 @@ pub type Stored {
     next_at: Option(Int),
     paused: Bool,
     script: Option(String),
+    report: domain.Report,
   )
 }
 
@@ -60,14 +61,15 @@ pub fn list(
     next_at:,
     paused: row.paused,
     script: given(row.script),
+    report: domain.report_named(row.report) |> result.unwrap(domain.Kept),
   )
 }
 
 /// False when the person has no such trigger.
 pub fn remove(
   db: pog.Connection,
-  person_id: String,
-  id: String,
+  person_id person_id: String,
+  id id: String,
 ) -> Result(Bool, storage.Failure) {
   use removed <- result.try(changed(sql.remove_trigger(db, id, person_id)))
   case removed {
@@ -78,8 +80,8 @@ pub fn remove(
 
 pub fn pause(
   db: pog.Connection,
-  person_id: String,
-  id: String,
+  person_id person_id: String,
+  id id: String,
 ) -> Result(Bool, storage.Failure) {
   use paused <- result.try(changed(sql.pause_trigger(db, id, person_id)))
   case paused {

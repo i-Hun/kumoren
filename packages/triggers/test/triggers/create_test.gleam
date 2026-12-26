@@ -28,6 +28,7 @@ fn make(
       conversation: None,
       plan: Once(at),
       script: None,
+      report: domain.Kept,
     )
   handler.handle(store, calendar(), id: "t1", person_id: "p1", draft:, now: 100)
 }

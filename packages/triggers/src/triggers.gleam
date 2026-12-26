@@ -18,6 +18,7 @@ import triggers/domain
 import triggers/fire/handler as firing
 import triggers/fire/postgres as fire_postgres
 import triggers/manage/postgres as manage
+import triggers/manage/resume as resuming
 import triggers/runs/postgres as runs
 
 pub const prompt_limit = domain.prompt_limit
@@ -39,6 +40,35 @@ pub type Only =
   domain.Only
 
 pub const only = domain.Only
+
+/// Where the result of a run goes besides its conversation: nowhere (`kept`),
+/// to the chat of the person, or there unless there is nothing to report.
+pub type Report =
+  domain.Report
+
+pub const kept = domain.Kept
+
+pub const chat = domain.Chat
+
+pub const chat_if_news = domain.ChatIfNews
+
+pub const report_name = domain.report_name
+
+pub const report_named = domain.report_named
+
+pub type Reported =
+  runs.Reported
+
+/// What became of the message of a run to the chat.
+pub type Delivery {
+  /// Not there yet; `note` says why when a send did not work.
+  Pending(note: String)
+  Delivered
+  /// The agent had nothing to report.
+  Silent
+  /// It will not get there, for a fixed code.
+  Failed(note: String)
+}
 
 pub type Check =
   domain.Check
@@ -97,8 +127,9 @@ pub type Outcome {
 }
 
 pub type Run {
-  /// None while it waits to be sent.
-  Run(planned_at: Int, outcome: Option(Outcome))
+  /// None while it waits to be sent. `delivery` is none when the result stays
+  /// in its conversation.
+  Run(planned_at: Int, outcome: Option(Outcome), delivery: Option(Delivery))
 }
 
 /// The expression and the zone of a plan that comes again; none of a single time.
@@ -236,45 +267,14 @@ pub fn resume(
   now now: Int,
 ) -> Result(Nil, NotResumed) {
   use tx <- storage.transaction(db, on_failure: NotWritten)
-  use found <- result.try(
-    case id {
-      "" -> Ok([])
-      _ -> manage.list(tx, person_id, id)
+  resuming.handle(tx, clock.calendar(tx), person_id, id, now:)
+  |> result.map_error(fn(reason) {
+    case reason {
+      resuming.Unknown -> Unknown
+      resuming.NothingToStart -> NothingToStart
+      resuming.NotWritten(failure) -> NotWritten(failure)
     }
-    |> result.map_error(NotWritten),
-  )
-  case found {
-    [] -> Error(Unknown)
-    [manage.Stored(paused: False, ..), ..] -> Ok(Nil)
-    [manage.Stored(plan:, next_at:, ..), ..] -> {
-      use start <- result.try(case plan {
-        domain.Event(..) -> Ok(None)
-        // A single time that has run has nothing to go on with.
-        domain.Once(_) ->
-          Ok(
-            option.map(next_at, fn(at) {
-              let at = case at > now {
-                True -> at
-                False -> now
-              }
-              domain.Start(at:, wall: at)
-            }),
-          )
-        domain.Cron(expression:, zone:) ->
-          domain.following(clock.calendar(tx), expression, zone, now)
-          |> result.map(Some)
-          |> result.map_error(fn(unplanned) {
-            case unplanned {
-              domain.ClockFailed(failure) -> NotWritten(failure)
-              domain.Refused(_) -> NothingToStart
-            }
-          })
-      })
-      manage.resume(tx, person_id, id, start)
-      |> result.replace(Nil)
-      |> result.map_error(NotWritten)
-    }
-  }
+  })
 }
 
 /// Pauses every trigger of everybody, for a restored database. Returns how many
@@ -296,35 +296,64 @@ pub fn waiting(db: pog.Connection) -> Result(List(Waiting), storage.Failure) {
   runs.waiting(db)
 }
 
+/// `delivery` says what became of the message to the chat so far. What `deliver`
+/// wrote before stays.
 pub fn end(
   db: pog.Connection,
   run: Waiting,
   outcome: Outcome,
+  delivery: Option(Delivery),
 ) -> Result(Nil, storage.Failure) {
   let #(state, note, conversation) = case outcome {
     Sent(conversation:) -> #("sent", "", conversation)
     Refused(note:) -> #("refused", note, "")
   }
-  runs.end(db, run.trigger_id, run.slot, state, note, conversation)
+  let #(delivered, why) =
+    option.map(delivery, stored) |> option.unwrap(#("", ""))
+  runs.end(
+    db,
+    run.trigger_id,
+    run.slot,
+    state,
+    note,
+    conversation,
+    delivered,
+    why,
+  )
 }
 
-/// Says where a run with a script goes, before its message is stored.
-pub fn bind(
+/// Says what became of the message of a run.
+pub fn deliver(
   db: pog.Connection,
-  run: Waiting,
-  session_id session_id: String,
-  message message: String,
+  trigger_id trigger_id: String,
+  slot slot: Int,
+  delivery delivery: Delivery,
 ) -> Result(Nil, storage.Failure) {
-  runs.bind(db, run.trigger_id, run.slot, session_id, message)
+  let #(state, note) = stored(delivery)
+  runs.set_delivery(db, trigger_id, slot, state, note)
 }
+
+/// A send that did not work, for this code. Returns for how many seconds sends
+/// of this run have not worked.
+pub const failing = runs.failing
+
+/// Name, report and team of a trigger, also of one that was removed.
+pub const reported = runs.reported
+
+fn stored(delivery: Delivery) -> #(String, String) {
+  case delivery {
+    Pending(note:) -> #("waiting", note)
+    Delivered -> #("delivered", "")
+    Silent -> #("quiet", "")
+    Failed(note:) -> #("failed", note)
+  }
+}
+
+/// Before the message of a run with a script: trigger, slot, session, message.
+pub const bind = runs.bind
 
 /// The messages of runs with a script in this session, each with its script.
-pub fn scripts(
-  db: pog.Connection,
-  session_id: String,
-) -> Result(List(#(String, String)), storage.Failure) {
-  runs.scripts(db, session_id)
-}
+pub const scripts = runs.scripts
 
 /// The newest runs of a trigger of this person.
 pub fn history(
@@ -339,13 +368,15 @@ pub fn history(
     "refused" -> Some(Refused(row.note))
     _ -> None
   }
-  Run(planned_at: row.planned_at, outcome:)
+  let delivery = case row.delivery {
+    "waiting" -> Some(Pending(row.delivery_note))
+    "delivered" -> Some(Delivered)
+    "quiet" -> Some(Silent)
+    "failed" -> Some(Failed(row.delivery_note))
+    _ -> None
+  }
+  Run(planned_at: row.planned_at, outcome:, delivery:)
 }
 
 /// Forgets the runs that ended longer ago than this.
-pub fn drop_old(
-  db: pog.Connection,
-  older_than_seconds older_than_seconds: Int,
-) -> Result(Int, storage.Failure) {
-  runs.drop_old(db, older_than_seconds)
-}
+pub const drop_old = runs.drop_old

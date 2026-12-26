@@ -25,6 +25,7 @@ import hub/memory_consent
 import hub/outside
 import hub/record
 import hub/reply
+import hub/run_delivery
 import hub/schedule_text
 import hub/send_reply
 import hub/trigger_body
@@ -58,6 +59,7 @@ type Wanted {
     zone: Option(String),
     here: Option(Bool),
     script: Option(String),
+    report: Option(String),
   )
 }
 
@@ -114,6 +116,7 @@ fn arguments() -> decode.Decoder(Wanted) {
   use zone <- text("zone")
   use here <- decode.optional_field("here", None, decode.optional(decode.bool))
   use script <- text("script")
+  use report <- text("report")
   decode.success(Wanted(
     action:,
     id:,
@@ -124,6 +127,7 @@ fn arguments() -> decode.Decoder(Wanted) {
     zone:,
     here:,
     script:,
+    report:,
   ))
 }
 
@@ -169,6 +173,8 @@ fn add(
     Ok(_), Error(trigger_body.NoPlan(code)) -> refused(code)
     Ok(conversation), Ok(plan) -> {
       use <- bool.lazy_guard(!boxed, fn() { refused("no_sandbox") })
+      let named = option.unwrap(wanted.report, "kept")
+      use report <- reporting(context, person, named)
       let draft =
         triggers.draft(
           None,
@@ -177,6 +183,7 @@ fn add(
           conversation,
           plan,
           wanted.script,
+          report,
         )
       case triggers.check(context.db, draft, now: now()) {
         Error(triggers.Invalid(invalid)) -> refused(triggers.code(invalid))
@@ -189,6 +196,24 @@ fn add(
           })
       }
     }
+  }
+}
+
+/// Goes on with a report that the person can get.
+fn reporting(
+  context: Context,
+  person: String,
+  name: String,
+  next: fn(triggers.Report) -> Response,
+) -> Response {
+  case triggers.report_named(name) {
+    Error(_) -> refused("invalid_report")
+    Ok(report) ->
+      case run_delivery.ready(context, person, report) {
+        Ok(Nil) -> next(report)
+        Error(run_delivery.NotReady(code)) -> refused(code)
+        Error(run_delivery.NotRead) -> reply.problem("try_again", 503)
+      }
   }
 }
 

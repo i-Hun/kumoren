@@ -25,6 +25,7 @@ import hub/context.{type Context}
 import hub/guard
 import hub/memory_consent
 import hub/record
+import hub/run_delivery
 import people
 import rights
 import sessions
@@ -94,17 +95,16 @@ fn report(failed: String, outcome: Result(a, storage.Failure)) -> Nil {
 
 fn run(context: Context, waiting: Waiting) -> Nil {
   case send(context, waiting) {
-    Ok(name) -> end(context, waiting, triggers.Sent(name), audit.Allowed)
+    Ok(#(name, delivery)) ->
+      end(context, waiting, triggers.Sent(name), delivery, audit.Allowed)
     Error(Later) ->
       case waiting.late_seconds > gives_up_after_seconds {
-        True ->
-          end(context, waiting, triggers.Refused("no_answer"), audit.Denied)
+        True -> refuse(context, waiting, "no_answer")
         False -> Nil
       }
-    Error(Never(code)) ->
-      end(context, waiting, triggers.Refused(code), audit.Denied)
+    Error(Never(code)) -> refuse(context, waiting, code)
     Error(Paused(code)) -> {
-      end(context, waiting, triggers.Refused(code), audit.Denied)
+      refuse(context, waiting, code)
       report(
         "trigger not paused",
         triggers.pause(
@@ -117,10 +117,15 @@ fn run(context: Context, waiting: Waiting) -> Nil {
   }
 }
 
+fn refuse(context: Context, waiting: Waiting, code: String) -> Nil {
+  end(context, waiting, triggers.Refused(code), None, audit.Denied)
+}
+
 fn end(
   context: Context,
   waiting: Waiting,
   outcome: triggers.Outcome,
+  delivery: Option(triggers.Delivery),
   decision: audit.Outcome,
 ) -> Nil {
   record.keep(
@@ -133,11 +138,15 @@ fn end(
       decision,
     ),
   )
-  report("run not ended", triggers.end(context.db, waiting, outcome))
+  report("run not ended", triggers.end(context.db, waiting, outcome, delivery))
 }
 
-/// Sends the message of the run and returns the name of its conversation.
-fn send(context: Context, waiting: Waiting) -> Result(String, Stays) {
+/// Sends the message of the run and returns the name of its conversation, and
+/// what became of its way to the chat so far.
+fn send(
+  context: Context,
+  waiting: Waiting,
+) -> Result(#(String, Option(triggers.Delivery)), Stays) {
   use Nil <- result.try(may_start(context, waiting.person_id))
   use Nil <- result.try(may_use(context, waiting.person_id, waiting.team))
   let name = case waiting.conversation {
@@ -162,27 +171,40 @@ fn send(context: Context, waiting: Waiting) -> Result(String, Stays) {
   use Nil <- result.try(case waiting.script {
     None -> Ok(Nil)
     Some(_) ->
-      triggers.bind(context.db, waiting, session_id:, message:)
+      triggers.bind(
+        context.db,
+        waiting.trigger_id,
+        waiting.slot,
+        session_id,
+        message,
+      )
       |> result.replace_error(Later)
   })
-  context.accept_message(
-    session_id,
-    "trigger-" <> waiting.trigger_id <> "-" <> int.to_string(waiting.slot),
-    message,
-    sandbox_name,
+  use receipt <- result.try(
+    context.accept_message(
+      session_id,
+      "trigger-" <> waiting.trigger_id <> "-" <> int.to_string(waiting.slot),
+      message,
+      sandbox_name,
+    )
+    |> result.map_error(not_accepted),
   )
-  |> result.replace(name)
-  |> result.map_error(fn(refusal) {
-    case refusal == sessions.TryAgain {
-      True -> Later
-      False -> {
-        wisp.log_warning(
-          "run of a trigger not accepted: " <> string.inspect(refusal),
-        )
-        Never("not_accepted")
-      }
+  // The message is stored once, so a try of this alone is safe.
+  run_delivery.start(context, waiting, session_id, receipt.sequence)
+  |> result.map(fn(delivery) { #(name, delivery) })
+  |> result.replace_error(Later)
+}
+
+fn not_accepted(refusal: sessions.Refusal) -> Stays {
+  case refusal == sessions.TryAgain {
+    True -> Later
+    False -> {
+      wisp.log_warning(
+        "run of a trigger not accepted: " <> string.inspect(refusal),
+      )
+      Never("not_accepted")
     }
-  })
+  }
 }
 
 /// The prompt first, so that the conversation is called after it. The same for
@@ -209,15 +231,24 @@ fn message(waiting: Waiting) -> String {
       <> waiting.zone
       <> ".)"
       <> script
+      <> silence(waiting)
     Some(event) -> {
       let head =
         waiting.prompt
         <> script
+        <> silence(waiting)
         <> "\n\n(Started by the trigger \""
         <> waiting.name
         <> "\" on an event of another program."
       with_data(head, event)
     }
+  }
+}
+
+fn silence(waiting: Waiting) -> String {
+  case waiting.report == triggers.chat_if_news {
+    True -> run_delivery.ask_for_silence
+    False -> ""
   }
 }
 
