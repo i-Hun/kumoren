@@ -225,7 +225,7 @@ fn roster(
 }
 
 /// People choose their names, and two may choose the same one.
-fn label(person: people.Person) -> String {
+pub fn label(person: people.Person) -> String {
   person.name <> " (" <> string.slice(person.id, 0, 8) <> ")"
 }
 

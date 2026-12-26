@@ -1,14 +1,21 @@
 //// Who else may use a skill, in the public API.
 
+import audit
 import gleam/dynamic/decode
 import gleam/json.{type Json}
+import gleam/list
+import gleam/option.{None}
 import gleam/result
 import gleam/time/calendar
 import gleam/time/timestamp
 import hub/context.{type Context}
+import hub/record
+import hub/reply
 import hub/skill_replies
 import hub/skills
+import hub/team_roles
 import people.{type Person}
+import rights
 import skill_hub
 import wisp.{type Request, type Response}
 
@@ -20,9 +27,61 @@ pub fn list(
   values: List(String),
 ) -> Response {
   use skill, _ <- skill_replies.addressed(request, values)
-  skills.access(context, person.id, skill)
-  |> result.map(fn(changes) { [#("changes", json.array(changes, change_json))] })
-  |> skill_replies.answer
+  case skills.access(context, person.id, skill) {
+    Error(stop) -> skill_replies.answer(Error(stop))
+    Ok(changes) -> {
+      // Whoever may share chooses among everybody, others see whom it has.
+      let choosing =
+        result.is_ok(skills.may(context, person.id, rights.Publish, skill.scope))
+      case people_of(context, person, changes, choosing) {
+        Error(_) -> reply.problem("try_again", 503)
+        Ok(people) ->
+          skill_replies.answer(
+            Ok([
+              #("changes", json.array(changes, change_json)),
+              #("people", json.preprocessed_array(people)),
+            ]),
+          )
+      }
+    }
+  }
+}
+
+/// The names of those who can be chosen, or of those who have the use of it.
+/// Reading everybody is in the action log.
+fn people_of(
+  context: Context,
+  person: Person,
+  changes: List(skill_hub.AccessChange),
+  choosing: Bool,
+) -> Result(List(Json), people.Refusal) {
+  use everybody <- result.map(people.everybody(context.people))
+  case choosing {
+    True ->
+      record.keep(
+        context,
+        record.action(
+          audit.Person(person.id),
+          None,
+          "people.read",
+          "people",
+          audit.Allowed,
+        ),
+      )
+    False -> Nil
+  }
+  let named = list.map(changes, fn(change) { change.with })
+  list.filter(everybody, fn(one) {
+    let shared = list.contains(named, "personal/" <> one.person.id)
+    shared
+    || { choosing && one.status == people.Active && one.person.id != person.id }
+  })
+  |> list.map(fn(one) {
+    json.object([
+      #("id", json.string(one.person.id)),
+      #("name", json.string(team_roles.label(one.person))),
+    ])
+  })
 }
 
 /// Gives a scope the use of the skill or takes it back. `seen` is the number

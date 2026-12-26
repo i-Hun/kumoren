@@ -117,12 +117,19 @@ pub fn a_catalog_asks_only_about_what_it_is_told_to_test() -> Nil {
   let asks = [
     fn(_) { False },
     fn(mode) { mode == mcp_hub.ask_alone },
-    fn(_) { True },
+    fn(mode) { mode != mcp_hub.allow },
   ]
   let seen =
     list.map(asks, fn(asks) {
       let assert Ok(tool) =
-        mcp_hub.asking(store, asks)
+        mcp_hub.asking(store, fn() {
+          Ok(fn(_, mode) {
+            case asks(mode) {
+              True -> mode
+              False -> mcp_hub.allow
+            }
+          })
+        })
         |> mcp_hub.describe_tool(
           catalog_support.everything,
           "crm/find_customer",

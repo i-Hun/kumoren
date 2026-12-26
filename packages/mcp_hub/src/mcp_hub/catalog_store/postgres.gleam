@@ -32,7 +32,7 @@ pub fn catalog(db: pog.Connection) -> ports.Catalog {
     },
     switch: fn(entry, to, person) { switch(db, entry, to, person) },
     offers: fn(_, _) { True },
-    asks: fn(_) { True },
+    modes: fn() { Ok(fn(_, mode) { mode }) },
     switch_all_off: fn() { switch_all_off(db) },
   )
 }

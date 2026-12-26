@@ -52,6 +52,7 @@ it('marks the request that waits with the hand, in the list of steps', async () 
       action_digest: 'd',
       expires_at: '2026-12-25T15:00:00Z',
       earlier_outcome_unknown: false,
+      waits_for: [],
     }
     const props = { turn: turn({ state, steps, approval }) }
     const shown = await mountSuspended(TurnSteps, { props })

@@ -9,6 +9,8 @@ const api = useHub()
 const changes = ref<Change[]>([])
 const loaded = ref(false)
 const other = ref('')
+const person = ref('')
+const people = ref<{ id: string; name: string }[]>([])
 const problem = ref('')
 const busy = ref(false)
 
@@ -22,6 +24,13 @@ const last = computed(() => {
   return found
 })
 const shared = computed(() => [...last.value.values()].filter((change) => change.given))
+/** A person is shared with as their own scope, and shown by name. */
+const choices = computed(() =>
+  people.value
+    .map((one) => ({ value: `personal/${one.id}`, label: one.name }))
+    .filter((one) => !shared.value.some((change) => change.with === one.value)),
+)
+const names = computed(() => new Map(people.value.map((one) => [`personal/${one.id}`, one.name])))
 
 async function load() {
   const read = await outcome(
@@ -31,6 +40,7 @@ async function load() {
   )
   if (read.ok) {
     changes.value = read.data.changes
+    people.value = read.data.people
     loaded.value = true
   } else problem.value = problemText(read)
 }
@@ -44,7 +54,7 @@ async function give(scope: string, given: boolean) {
       body: { with: scope, given, seen: last.value.get(scope)?.number ?? 0 },
     }),
   )
-  if (done.ok) other.value = ''
+  if (done.ok) other.value = person.value = ''
   else problem.value = problemText(done)
   await load()
   busy.value = false
@@ -61,7 +71,12 @@ useWhenSignedIn(() => {
     <p v-if="loaded && !shared.length">Nobody else.</p>
     <ul v-else class="divide-y divide-default border-y border-default text-sm">
       <li v-for="change in shared" :key="change.with" class="flex items-center gap-2 py-2">
-        <span class="mr-auto font-mono text-xs">{{ change.with }}</span>
+        <span v-if="names.has(change.with)" class="mr-auto min-w-0 wrap-anywhere">{{
+          names.get(change.with)
+        }}</span>
+        <span v-else class="mr-auto min-w-0 font-mono text-xs wrap-anywhere">{{
+          change.with
+        }}</span>
         <UButton
           v-if="mayPublish"
           size="xs"
@@ -83,6 +98,23 @@ useWhenSignedIn(() => {
         :loading="busy"
         :disabled="!other.trim()"
         >Share</UButton
+      >
+    </form>
+    <form
+      v-if="mayPublish && choices.length"
+      class="flex flex-wrap gap-2"
+      @submit.prevent="give(person, true)"
+    >
+      <USelectMenu
+        v-model="person"
+        value-key="value"
+        :items="choices"
+        aria-label="Person to share with"
+        placeholder="A person"
+        class="min-w-48"
+      />
+      <UButton type="submit" color="neutral" variant="outline" :loading="busy" :disabled="!person"
+        >Share with them</UButton
       >
     </form>
     <ErrorNote v-if="problem" :text="problem" />

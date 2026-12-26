@@ -110,9 +110,9 @@ pub type Catalog {
     switch: fn(Entry, Switch, String) -> Result(Switched, StoreError),
     /// Whether this tool of a server, named last, is there for whoever asks.
     offers: fn(String, String) -> Bool,
-    /// Whether a person is asked about a tool whose text says so. It gets the mode
-    /// in the text: `Ask` or `AskAlone`.
-    asks: fn(Mode) -> Bool,
+    /// What a call of each tool needs now, read once for a server. It gets
+    /// `server/tool` and the mode in the text.
+    modes: fn() -> Result(fn(String, Mode) -> Mode, StoreError),
     /// For a restored database: a server may have been switched off since the
     /// backup. How many were on. The installation did it.
     switch_all_off: fn() -> Result(Int, StoreError),

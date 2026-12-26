@@ -10,6 +10,16 @@ const wiki = useWiki()
 useWhenSignedIn(wiki.load)
 // A limit may be near after the work that the person just watched.
 watch(() => route.path, loadSpend)
+// Only where there are others can a call wait for the yes of this person.
+const { waiting, load: loadApprovals } = useApprovals()
+const others = computed(() => !!agents.value?.company_sign_in)
+watch(
+  [others, () => route.path, () => session.person?.id],
+  ([yes]) => {
+    if (yes) void loadApprovals()
+  },
+  { immediate: true },
+)
 
 async function signOut() {
   leaving.value = true
@@ -55,6 +65,17 @@ const pages = computed(() =>
           // A lead of a team comes to it from the page of the team.
           { label: 'Action log', icon: 'i-lucide-scroll-text', to: '/audit', exact: true },
           { label: 'Tool servers', icon: 'i-lucide-server', to: '/mcp-servers', exact: true },
+        ]
+      : []),
+    ...(others.value || session.administrator
+      ? [
+          {
+            label: 'Approvals',
+            icon: 'i-lucide-hand',
+            to: '/approvals',
+            exact: true,
+            count: waiting.value?.length,
+          },
         ]
       : []),
     { label: 'Teams', icon: 'i-lucide-users', to: '/teams' },
@@ -126,6 +147,9 @@ const current = 'bg-default text-highlighted ring ring-default'
               :class="page.open ? 'text-lead' : 'text-muted'"
             />
             {{ page.label }}
+            <span v-if="'count' in page && page.count" class="ml-auto font-semibold text-error">
+              {{ page.count }}<span class="sr-only"> waiting for you</span>
+            </span>
             <template v-if="'warns' in page && page.warns">
               <UIcon name="i-lucide-triangle-alert" class="ml-auto size-4 shrink-0 text-error" />
               <span class="sr-only">: a limit is near</span>

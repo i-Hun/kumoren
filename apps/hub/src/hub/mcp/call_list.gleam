@@ -14,6 +14,7 @@ import hub/context.{type Context}
 import hub/gateway
 import hub/held_call.{type Call, type Failure, Call}
 import hub/mcp/free_call
+import hub/named_approvers
 import hub/reply
 import hub/send_record
 import hub/send_reply
@@ -85,9 +86,34 @@ pub fn run(context: Context, call: Call, known: Known) -> Response {
             <> " cannot be taken back, so a person decides about it alone. Put its calls into a file of their own, without \"with\" and \"expect\"",
           )
         _, Error(why) -> no(mcp_plans.plan_problem_to_string(why))
-        _, Ok(Nil) ->
-          list.filter(rows, fn(row) { asks(row.line.tool) })
-          |> settle(context, call, rows, _)
+        _, Ok(Nil) -> {
+          let asking = list.filter(rows, fn(row) { asks(row.line.tool) })
+          use <- one_people(context, asking)
+          settle(context, call, rows, asking)
+        }
+      }
+    }
+  }
+}
+
+/// One question has one set of people who may answer it (ADR-0113).
+fn one_people(
+  context: Context,
+  asking: List(Row),
+  next: fn() -> Response,
+) -> Response {
+  case named_approvers.rules(context) {
+    Error(refusal) -> held_call.failed(held_call.Stored(refusal))
+    Ok(rules) -> {
+      let tools = list.map(asking, fn(row) { row.line.tool }) |> list.unique
+      case named_approvers.apart(rules, tools) {
+        None -> next()
+        Some(tool) ->
+          send_reply.done(
+            "not done: other people allow "
+            <> tool
+            <> " than the rest of the file. Put its calls into a file of their own",
+          )
       }
     }
   }
@@ -192,19 +218,6 @@ fn all_seen(
           <> " holds invisible or direction-changing characters, and the person could not see what they allow",
       )
   }
-}
-
-/// The tools in the text that the person sees.
-pub fn tools(text: String) -> List(String) {
-  string.split(text, "\n")
-  |> list.filter_map(fn(line) {
-    case string.split(line, " ") {
-      ["", ..] -> Error(Nil)
-      [_, tool] -> Ok(tool)
-      _ -> Error(Nil)
-    }
-  })
-  |> list.unique
 }
 
 /// The calls that the person reads: all of a plan, or those that need a yes.

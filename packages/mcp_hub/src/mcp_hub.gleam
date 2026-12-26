@@ -304,8 +304,11 @@ pub const catalog = catalog_postgres.catalog
 /// The same catalog with only these tools: `server/tool`, or `server/*` for all.
 pub const only = offered.only
 
-/// The same catalog that asks a person only when this says yes too. It gets
-/// `ask` or `ask_alone`.
+/// Why a catalog that `asking` gave reads no server.
+pub const modes_unread = offered.Unread
+
+/// The same catalog where a loaded function says what a call of each tool needs:
+/// it gets `server/tool` and the mode in the text.
 pub const asking = offered.asking
 
 /// Who of those in the scope of a server may use it.

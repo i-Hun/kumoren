@@ -11,6 +11,7 @@ describe('the card of a question', () => {
     action_digest: 'sha256:1',
     expires_at: '2026-12-24T13:30:00Z',
     earlier_outcome_unknown: false,
+    waits_for: [] as string[],
   }
 
   it('shows the exact arguments, in sight and nothing instead of them', async () => {
@@ -25,6 +26,13 @@ describe('the card of a question', () => {
     expect(card.find('time').attributes('datetime')).toBe(approval.expires_at)
     expect(card.text()).not.toContain('may have been sent')
     expect(card.find('h2').text()).toBe('Allow send?')
+  })
+
+  it('names who it waits for, and has no button for anybody else', async () => {
+    const props = { approval: { ...approval, waits_for: ['Ann', 'Ben'] }, turnId: 't1' }
+    const card = await mountSuspended(ApprovalCard, { props })
+    expect(card.text()).toContain('Only Ann, Ben can allow this call')
+    expect(card.findAll('button')).toHaveLength(0)
   })
 
   it('reads the arguments as fields and keeps the text the hub sent', async () => {
@@ -121,6 +129,7 @@ describe('the focus of an answered request', () => {
     action_digest: 'sha256:1',
     expires_at: '2026-12-24T13:30:00Z',
     earlier_outcome_unknown: false,
+    waits_for: [],
   }
 
   /** The card in a region that can take the focus, and a field outside of both. */

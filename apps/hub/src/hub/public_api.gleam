@@ -9,6 +9,8 @@ import gleam/option.{type Option, None, Some}
 import hub/account_api
 import hub/agents_api
 import hub/api_caller.{type Caller}
+import hub/approval_list_api
+import hub/approval_rules_api
 import hub/audit_api
 import hub/browser_session_api
 import hub/connect_accounts
@@ -95,6 +97,10 @@ pub fn routes() -> List(Route) {
     Route(Get, ["sessions"], Answer(conversation_list_api.index)),
     Route(Get, ["agents"], Answer(agents_api.index)),
     Route(Get, ["audit"], Answer(audit_api.index)),
+    Route(Get, ["approvals"], Answer(approval_list_api.index)),
+    Route(Post, ["approvals", "{id}"], Answer(approval_list_api.answer)),
+    Route(Get, ["approval-rules"], Answer(approval_rules_api.index)),
+    Route(Put, ["approval-rules"], Answer(approval_rules_api.put)),
     Route(Get, ["mcp-servers"], Answer(mcp_servers_api.index)),
     Route(Post, ["mcp-server-drafts"], Answer(mcp_server_draft.draft)),
     Route(

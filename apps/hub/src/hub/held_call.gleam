@@ -12,6 +12,7 @@ import hub/access
 import hub/claimed_meter
 import hub/context.{type Context}
 import hub/gateway
+import hub/named_approvers
 import hub/record
 import hub/reply
 import hub/send_record
@@ -32,6 +33,8 @@ const cancelled_text = "not sent: the question was taken back"
 const rights_text = "not sent: the right to do this is gone"
 
 const budget_text = "not sent: the budget is used up"
+
+const no_approver_text = "not sent: no one person may allow all of these calls"
 
 /// What the model reads when it uses the id of another call.
 pub const reused_text =
@@ -318,21 +321,23 @@ fn ask(
 ) -> Response {
   let id = send_record.request_id(call.grant.turn_id, call.id)
   let asked =
-    approvals.request(
-      approvals.postgres(context.db),
-      mode: approvals.AlwaysAsk,
+    named_approvers.ask(
+      context,
       request_id: id,
       turn_id: call.grant.turn_id,
       tool: call.tool,
       arguments: call.arguments,
-      approvers: [person],
-      ttl_seconds: context.approval_seconds,
+      person:,
     )
   case asked {
-    Ok(_) -> answered(context, call, Allowed(id, person), send)
-    Error(refusal) if refusal == approvals.RequestIdReused ->
-      refuse(context, call, "reused_call_id", reused_text)
-    Error(refusal) -> failed(Stored(refusal))
+    Ok(Nil) -> answered(context, call, Allowed(id, person), send)
+    Error(named_approvers.NoCommonApprover) ->
+      refuse(context, call, "no_common_approver", no_approver_text)
+    Error(named_approvers.Refused(refusal)) ->
+      case refusal == approvals.RequestIdReused {
+        True -> refuse(context, call, "reused_call_id", reused_text)
+        False -> failed(Stored(refusal))
+      }
   }
 }
 

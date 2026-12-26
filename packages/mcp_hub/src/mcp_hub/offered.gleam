@@ -24,13 +24,20 @@ pub fn only(store: ports.Catalog, names: List(String)) -> ports.Catalog {
   })
 }
 
-/// The same catalog where nobody is asked about the tools for which `asks` says
-/// no. It never asks about a tool that its text allows.
+/// What a call of each tool needs could not be read now.
+pub type Unread {
+  Unread
+}
+
+/// The same catalog where `load` says what a call of each tool needs, in place of
+/// its text. Without an answer from `load` no server is read.
 pub fn asking(
   store: ports.Catalog,
-  asks: fn(catalog.Mode) -> Bool,
+  load: fn() -> Result(fn(String, catalog.Mode) -> catalog.Mode, Unread),
 ) -> ports.Catalog {
-  ports.Catalog(..store, asks:)
+  ports.Catalog(..store, modes: fn() {
+    load() |> result.replace_error(ports.StoreUnavailable)
+  })
 }
 
 /// The text of a server that is in use, or nothing when none was published.
@@ -38,33 +45,29 @@ pub fn server(
   store: ports.Catalog,
   entry: Entry,
 ) -> Result(Option(Text), ports.StoreError) {
-  use body <- result.map(store.body(entry))
-  use body <- option.map(body)
-  case server_text.read(body) {
-    Ok(server) -> {
+  use body <- result.try(store.body(entry))
+  case option.map(body, server_text.read) {
+    None -> Ok(None)
+    Some(Ok(server)) -> {
+      use mode <- result.map(store.modes())
       let offered = fn(tool: Tool) { store.offers(entry.name, tool.name) }
       let tools =
-        list.filter(server.tools, offered) |> list.map(asked(store, _))
-      Readable(catalog.Server(..server, tools:))
+        list.filter(server.tools, offered)
+        |> list.map(fn(tool) {
+          let reference = catalog.reference(entry.name, tool.name)
+          catalog.Tool(..tool, mode: mode(reference, tool.mode))
+        })
+      Some(Readable(catalog.Server(..server, tools:)))
     }
-    Error(problem) ->
-      Unreadable(
-        "server "
-        <> entry.name
-        <> ": "
-        <> server_text.problem_to_string(problem),
+    Some(Error(problem)) ->
+      Ok(
+        Some(Unreadable(
+          "server "
+          <> entry.name
+          <> ": "
+          <> server_text.problem_to_string(problem),
+        )),
       )
-  }
-}
-
-fn asked(store: ports.Catalog, tool: Tool) -> Tool {
-  let asks = case tool.mode {
-    catalog.Allow -> False
-    catalog.Ask | catalog.AskAlone -> store.asks(tool.mode)
-  }
-  case asks {
-    True -> tool
-    False -> catalog.Tool(..tool, mode: catalog.Allow)
   }
 }
 

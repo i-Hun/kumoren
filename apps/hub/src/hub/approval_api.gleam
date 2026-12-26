@@ -1,25 +1,35 @@
 //// The side of the person: the card of a waiting turn and their answer.
 
+import approval_rules
 import approvals
 import audit
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/json
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import hub/access
 import hub/context.{type Context}
-import hub/mcp/call_list
 import hub/mcp/caller
+import hub/named_approvers
 import hub/record
 import hub/reply
 import sessions
 import storage
+import turn_sessions
 import wisp.{type Request, type Response}
 
 /// A question and a warning: an earlier send of the same tool in this turn may
-/// have arrived.
+/// have arrived. `waits_for` names who may answer it when the person of the
+/// conversation may not (ADR-0113); it is empty when they may.
 pub type Card {
-  Card(question: approvals.Question, earlier_calls: EarlierCalls)
+  Card(
+    question: approvals.Question,
+    earlier_calls: EarlierCalls,
+    waits_for: List(String),
+  )
 }
 
 /// The earlier calls of the same tool in the turn.
@@ -38,17 +48,9 @@ pub fn card(
   case question {
     None -> Ok(None)
     Some(question) -> {
-      use unknown <- result.map(approvals.earlier_unknown(
-        context.db,
-        turn_id,
-        tools(question),
-        question.request_id,
-      ))
-      let earlier_calls = case unknown {
-        True -> OutcomeUnknown
-        False -> OutcomesKnown
-      }
-      Some(Card(question:, earlier_calls:))
+      use earlier_calls <- result.try(earlier(context, question))
+      use waits_for <- result.map(waits_for(context, question))
+      Some(Card(question:, earlier_calls:, waits_for:))
     }
   }
 }
@@ -61,12 +63,58 @@ pub fn title(question: approvals.Question) -> String {
   }
 }
 
-/// Whose earlier calls the person should know of.
-fn tools(question: approvals.Question) -> List(String) {
-  case question.tool == caller.call_tools {
-    True -> call_list.tools(question.arguments)
-    False -> [question.tool]
+/// Whether a call of the same tools in this turn may have arrived.
+pub fn earlier(
+  context: Context,
+  question: approvals.Question,
+) -> Result(EarlierCalls, approvals.Refusal) {
+  use unknown <- result.map(approvals.earlier_unknown(
+    context.db,
+    question.turn_id,
+    named_approvers.tools(question.tool, question.arguments),
+    question.request_id,
+  ))
+  case unknown {
+    True -> OutcomeUnknown
+    False -> OutcomesKnown
   }
+}
+
+/// The names of those who may answer, when the person of the conversation is not
+/// one of them.
+fn waits_for(
+  context: Context,
+  question: approvals.Question,
+) -> Result(List(String), approvals.Refusal) {
+  use approvers <- result.try(
+    approval_rules.asked_of(context.db, question.request_id)
+    |> result.map_error(named_approvers.refusal),
+  )
+  use owner <- result.try(owner_of(context, question.turn_id))
+  case list.contains(approvers, owner.0) {
+    True -> Ok([])
+    False ->
+      named_approvers.names(context, approvers)
+      |> result.replace_error(approvals.TryAgain)
+  }
+}
+
+/// The person and the session of a turn.
+pub fn owner_of(
+  context: Context,
+  turn_id: String,
+) -> Result(#(String, String), approvals.Refusal) {
+  use sessions <- result.try(
+    turn_sessions.read(context.db, [turn_id])
+    |> result.map_error(unavailable),
+  )
+  use session_id <- result.try(
+    dict.get(sessions, turn_id)
+    |> result.replace_error(approvals.UnknownRequest),
+  )
+  access.owner(context, session_id)
+  |> result.map(fn(owner) { #(owner, session_id) })
+  |> result.replace_error(approvals.TryAgain)
 }
 
 /// The arguments are the exact text that the yes is for, not JSON inside JSON.
@@ -82,6 +130,7 @@ pub fn to_json(card: Card) -> json.Json {
       "earlier_outcome_unknown",
       json.bool(card.earlier_calls == OutcomeUnknown),
     ),
+    #("waits_for", json.array(card.waits_for, json.string)),
   ])
 }
 

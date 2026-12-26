@@ -1,7 +1,9 @@
 //// How much an agent does on its own (ADR-0079): one level for the whole
 //// installation. Nothing that a model, a page or a program says changes it.
 
+import approval_rules
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import mcp_hub
 import pog
 
@@ -62,12 +64,24 @@ pub fn needs_acceptance(autonomy: Autonomy) -> Bool {
   autonomy != Full
 }
 
-/// The catalog of MCP servers with the questions of this level.
+/// The catalog of MCP servers with the questions of this level. A tool that a
+/// rule names (ADR-0113) is asked about at every level.
 pub fn catalog(db: pog.Connection, autonomy: Autonomy) -> mcp_hub.Catalog {
-  use mode <- mcp_hub.asking(mcp_hub.catalog(db))
-  let undo = case mode == mcp_hub.ask_alone {
-    True -> CannotBeTakenBack
-    False -> CanBeTakenBack
+  use <- mcp_hub.asking(mcp_hub.catalog(db))
+  use rules <- result.map(
+    approval_rules.list(db) |> result.replace_error(mcp_hub.modes_unread),
+  )
+  fn(tool, mode) {
+    let ruled = option.is_some(approval_rules.approvers(rules, tool))
+    let undo = case mode == mcp_hub.ask_alone {
+      True -> CannotBeTakenBack
+      False -> CanBeTakenBack
+    }
+    let marked = mode != mcp_hub.allow && asks(autonomy, undo:)
+    case ruled && mode == mcp_hub.allow, ruled || marked {
+      True, _ -> mcp_hub.ask
+      False, True -> mode
+      False, False -> mcp_hub.allow
+    }
   }
-  asks(autonomy, undo:)
 }

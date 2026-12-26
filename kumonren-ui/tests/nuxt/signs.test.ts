@@ -37,6 +37,7 @@ const approval = {
   action_digest: 'd',
   expires_at: '2026-12-25T15:00:00Z',
   earlier_outcome_unknown: false,
+  waits_for: [],
 }
 
 it('has no hand for a held call of a turn that has ended', async () => {

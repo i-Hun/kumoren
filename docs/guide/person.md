@@ -24,7 +24,7 @@ Sometimes the agent asks a question with a few answers. Pick one or write your o
 
 Your company decides what agents ask first. By default they ask almost nothing: they change, send and delete through their tools on their own.
 
-When one asks, the card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole.
+The card shows exactly what would be done. **Approve** allows that, once. **Deny** refuses it. A list or plan of calls is approved as a whole. Some tools need a named approver: see **Approvals**.
 
 ## Your accounts
 

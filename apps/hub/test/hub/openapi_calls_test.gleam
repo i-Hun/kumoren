@@ -15,6 +15,7 @@ import hub/context.{type Context}
 import hub/openapi.{type Operation, Operation}
 import hub/openapi_account_calls
 import hub/openapi_agent_calls
+import hub/openapi_approval_calls
 import hub/openapi_audit_calls
 import hub/openapi_board_calls
 import hub/openapi_broken as broken
@@ -154,6 +155,8 @@ fn other_operation(of: Operation) -> Nil {
   case of.method, of.path {
     _, "/api/v1/sandbox-hosts" | _, "/api/v1/teams/{team}/sandbox-hosts" ->
       openapi_host_calls.host_operation(of)
+    _, "/api/v1/approvals" <> _ | _, "/api/v1/approval-rules" ->
+      openapi_approval_calls.approval_operation(of)
     Delete, "/api/v1/people/{id}/content" -> openapi_erase_calls.person(of)
     _, "/api/v1/people" <> _ -> openapi_people_calls.people_operation(of)
     Delete, "/api/v1/sessions/{name}/content" -> own_erasure(of)

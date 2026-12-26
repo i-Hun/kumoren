@@ -344,11 +344,13 @@ fn card_text(surface: mattermost.Surface, card: approval_api.Card) -> String {
     <> question.expires_at
     <> "\n"
     <> warning
-    <> "Reply `approve "
-    <> code
-    <> "` or `deny "
-    <> code
-    <> "`"
+    <> case card.waits_for {
+      [] -> "Reply `approve " <> code <> "` or `deny " <> code <> "`"
+      // They answer on the web, on the page of approvals.
+      names ->
+        "Only these people can allow it, on the Approvals page of the web: "
+        <> string.join(names, ", ")
+    }
   // Nobody may approve what they cannot see whole.
   case mattermost.limit(text) == text {
     True -> text

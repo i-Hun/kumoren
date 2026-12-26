@@ -19,6 +19,7 @@ import hub/mcp/approval
 import hub/mcp/free_call
 import hub/mcp/tools_api
 import hub/memory_tools
+import hub/named_approvers
 import hub/question_api
 import hub/reply
 import hub/schedule_tool
@@ -246,8 +247,10 @@ fn run(context: Context, gateway: Gateway, call: Call) -> Response {
       use <- held_call.recorded(context, call)
       use <- free_call.recorded(context, call)
       use question <- held_call.asked(context, call)
+      use ruled <- ruled(context, call.tool)
       let asks =
         question == held_call.Asked
+        || ruled
         || autonomy.asks(context.autonomy, undo: autonomy.CannotBeTakenBack)
       use <- bool.lazy_guard(!asks, fn() {
         send_freely(context, gateway, call, text)
@@ -255,6 +258,18 @@ fn run(context: Context, gateway: Gateway, call: Call) -> Response {
       use allowed <- held_call.run(context, call, view: held_call.view(text))
       send_once(context, gateway, call, text, allowed)
     }
+  }
+}
+
+/// Whether a rule names who allows this tool (ADR-0113).
+fn ruled(
+  context: Context,
+  tool: String,
+  next: fn(Bool) -> Response,
+) -> Response {
+  case named_approvers.ruled(context, tool) {
+    Ok(ruled) -> next(ruled)
+    Error(refusal) -> held_call.failed(held_call.Stored(refusal))
   }
 }
 

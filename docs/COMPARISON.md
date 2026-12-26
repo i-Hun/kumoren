@@ -54,14 +54,14 @@ Sources: Omnara [built-in.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Remote MCP servers with access control | yes | yes | yes |  |
 | MCP call in the person's own name | no | partial | yes |  |
 | MCP sign-in by OAuth with discovery and renewal | partial | partial | yes |  |
-| Approval rules per tool, with named or automatic approvers | partial | yes | partial | none |
+| Approval rules per tool, with named or automatic approvers | partial | yes | partial | #452 |
 | Work with code in GitLab | no | no | yes |  |
 | Work with code on GitHub | yes | yes | yes |  |
 | A pull request event starts a review | yes | no | yes |  |
 
 - Kumonren sizes sent history by provider tokens.
 - OCE's script calls and tools on demand come from the bundled runtime; its MCP calls use the agent's account.
-- Kumonren: no named approvers.
+- Kumonren approvers are never automatic.
 
 ## Agents, teams, work
 
@@ -74,7 +74,7 @@ Sources: Omnara [overview.mdx](https://github.com/omnara-ai/omnara/blob/8e09e96a
 | Ready agent templates | yes | yes | yes |  |
 | Subagents and delegation | yes | yes | yes |  |
 | One agent asks another | yes | partial | no | #310 t_38aab493 |
-| Share an agent with chosen people | partial | yes | partial | none |
+| Share an agent with chosen people | partial | yes | yes | #452 |
 | Team board with human acceptance | no | no | yes |  |
 | Goal work with an independent check | no | partial | yes | #396 |
 | Schedules, webhooks and wake-ups | yes | partial | yes | #135 t_d489326e |
